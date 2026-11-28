@@ -176,6 +176,23 @@ hr{border:none;border-top:1px solid var(--line);margin:12px 0}
 @media (max-width:520px){.abgrid,.sh-two{grid-template-columns:1fr}.sh-head{grid-template-columns:1fr 1fr}}
 /* ===== Thème fantaisie ===== */
 .camp{margin-bottom:22px}
+.fxbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px;padding:6px 10px;border-radius:10px;background:rgba(20,40,30,.35);border:1px solid #3c6b50}
+.fxbar-t{font-family:Cinzel,Georgia,serif;color:#9fe0b5;font-weight:700;font-size:13px;margin-right:4px}
+.fxchip{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(#e3f6e9,#c7ebd3);color:#163d26;border:1px solid #4fa36d;border-radius:999px;padding:3px 4px 3px 10px;font-size:13px;box-shadow:0 0 10px rgba(90,210,130,.45)}
+.fxchip .fxs{color:#2f6b45;font-size:12px}
+.fxx{border:none;background:#2f6b45;color:#fff;border-radius:50%;width:20px;height:20px;font-size:11px;cursor:pointer;padding:0}
+.fxtag{display:inline-block;font-size:11.5px;color:#1d6b3a;background:#dff3e5;border:1px solid #7cc496;border-radius:6px;padding:0 5px;margin-left:3px}
+.fx-up .big2,.fx-up.btn,.skl.fx-up .mod{color:#17733d!important;animation:fxglow 2.4s ease-in-out infinite}
+.fx-down .big2,.fx-down.btn,.skl.fx-down .mod{color:#a3261b!important;animation:fxglowr 2.4s ease-in-out infinite}
+.bx.fx-up{box-shadow:inset 0 0 0 2px rgba(255,251,240,.9),inset 0 0 0 3px #5fbf82,0 0 14px rgba(80,200,120,.55)!important;border-color:#3f9a62!important}
+.acbox.fx-up .shield{filter:drop-shadow(0 0 6px #4fd17f) drop-shadow(0 0 12px rgba(79,209,127,.6));animation:fxshield 2.4s ease-in-out infinite}
+.btn.fx-up{background:linear-gradient(#e8f8ed,#c9edd5)!important;border-color:#4fa36d!important}
+.skl.fx-up{background:rgba(120,210,150,.18)!important}
+.fx-pop{animation:fxpop .9s cubic-bezier(.2,1.6,.4,1) 1!important}
+@keyframes fxglow{0%,100%{text-shadow:0 0 3px rgba(80,200,120,.4)}50%{text-shadow:0 0 12px rgba(80,220,130,.95)}}
+@keyframes fxglowr{0%,100%{text-shadow:0 0 3px rgba(220,80,60,.4)}50%{text-shadow:0 0 12px rgba(230,80,60,.95)}}
+@keyframes fxshield{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+@keyframes fxpop{0%{transform:scale(.6);opacity:.2}60%{transform:scale(1.12);opacity:1}100%{transform:scale(1)}}
 .editbanner{background:#fff3cf;color:#4a3410;border:2px dashed #b8862b;border-radius:10px;padding:8px 12px;margin-bottom:10px}
 .einp{font-family:inherit;font-size:15px;padding:3px 5px;text-align:center;background:#fffbe9!important;border:1.5px dashed #b8862b!important}
 .einp::placeholder{color:#a8977c}
@@ -357,7 +374,19 @@ async function initCloud(){
 function cls(c){ return get('class', c.classId); }
 function lvlRow(c){ const k = cls(c); return k ? k.d.levels[Math.min(20, Math.max(1, c.level)) - 1] : null; }
 const OV = v => v !== undefined && v !== null && v !== '';
-let editMode = false;
+let editMode = false; let pendFx = null;
+function applySpellFx(c, s, lvl){
+  const F = SPELLFX[s.id]; if(!F) return;
+  const mods = JSON.parse(JSON.stringify(F.mods || {}));
+  if(F.perLevel && lvl){ const st = F.perLevel.step || 1; const extra = Math.floor(Math.max(0, lvl - F.perLevel.from) / st); for(const k of ['hpMax', 'atk', 'dmg']) if(F.perLevel[k]) mods[k] = (mods[k] || 0) + F.perLevel[k] * extra; if(s.id === 'magic-weapon'){ mods.atk = lvl >= 6 ? 3 : lvl >= 4 ? 2 : 1; mods.dmg = mods.atk; } }
+  if(s.id === 'elemental-weapon' && lvl){ const b = lvl >= 7 ? 3 : lvl >= 5 ? 2 : 1; mods.atk = b; mods.dmgDice = b + 'd4 élém.'; }
+  let msg = '';
+  if(F.temp){ const mm = F.temp.match(/(\d+)d(\d+)\+?(\d+)?/); let t = +(mm[3] || 0); for(let i = 0; i < +mm[1]; i++) t += d(+mm[2]); if(s.id === 'false-life' && lvl > 1) t += 5 * (lvl - 1); c.hp.temp = Math.max(c.hp.temp || 0, t); msg = ' · ' + t + ' PV temporaires'; }
+  if(F.tempPer){ const t = F.tempPer * (lvl || 1); c.hp.temp = Math.max(c.hp.temp || 0, t); msg = ' · ' + t + ' PV temporaires'; }
+  addEffect(c, {n: s.n, sid: s.id, mods, conc: !!s.d.concentration, dur: F.dur, once: F.once, note: F.note});
+  if(mods.hpMax){ c.hp.cur += mods.hpMax; }
+  save(c.id); render(); toast('✨ ' + esc(s.n) + ' actif sur toi<div class="small mute">' + esc(F.note || '') + msg + '</div>');
+}
 function pb(c){ if(OV(c.pbO)) return +c.pbO; return lvlRow(c)?.proficiency_bonus ?? (Math.ceil(c.level / 4) + 1); }
 function picks(c){
   if(!c.featPicks){ c.featPicks = (c.feats || []).map(f => ({k: uid(), f, b: {}})); }
@@ -403,7 +432,7 @@ function featAddedHtml(f, p){
 }
 function am(c, a){ return mod(score(c, a)); }
 function saveProf(c, a){ const k = cls(c); const list = k ? k.d.saving_throws : (c.customSaves || []); return list.includes(a) || (c.extraSaves || []).includes(a); }
-function saveMod(c, a){ const o = c.modO?.['save_' + a]; if(OV(o)) return +o; return am(c, a) + (saveProf(c, a) ? pb(c) : 0); }
+function saveMod(c, a){ const o = c.modO?.['save_' + a]; if(OV(o)) return +o + fxSum(c, 'saveFlat'); return am(c, a) + (saveProf(c, a) ? pb(c) : 0) + fxSum(c, 'saveFlat'); }
 function skProf(c, s){ return c.skills[s] || 0; }
 function skMod(c, s){ const o = c.modO?.[s]; if(OV(o)) return +o; const sk = get('skill', s); return am(c, sk.d.ability) + skProf(c, s) * pb(c); }
 function sub(c){ return get('subclass', c.subclassId); }
@@ -447,14 +476,68 @@ function initMod(c){ if(OV(c.initO)) return +c.initO; return am(c, 'dexterity') 
 function hasFeat(c, id){ return picks(c).some(p => p.f === id) || originFeat(c) === id; }
 function originFeat(c){ return c.originFeat || get('background', c.backgroundId)?.d.origin_feat || null; }
 function speedFt(c){ const sp = get('species', c.speciesId); return c.speedOverride ? null : (sp ? sp.d.speed_feet : 30); }
+/* ===== Effets actifs ===== */
+// mods: ac (bonus), acMin, acMage (13+Dex sans armure), speedFt, speedX (multiplicateur), speedNote, hpMax, atk, dmg (bonus fixe arme), dmgDice (texte), save/attack/check (dés à ajouter aux d20), saveFlat, note
+const SPELLFX = {
+  'shield-of-faith': {mods: {ac: 2}, dur: 'min', note: '+2 CA'},
+  'shield': {mods: {ac: 5}, dur: 'round', self: true, note: '+5 CA jusqu’au début de ton prochain tour'},
+  'mage-armor': {mods: {acMage: 13}, dur: '8h', note: 'CA de base 13 + Dex sans armure'},
+  'barkskin': {mods: {acMin: 17}, dur: 'hour', note: 'CA minimum 17'},
+  'haste': {mods: {ac: 2, speedX: 2, note: 'Avantage aux sauvegardes de Dex, action supplémentaire limitée'}, dur: 'min', note: '+2 CA, Vitesse ×2'},
+  'longstrider': {mods: {speedFt: 10}, dur: 'hour', note: '+3 m de Vitesse'},
+  'bless': {mods: {attack: '1d4', save: '1d4'}, dur: 'min', note: '+1d4 aux attaques et sauvegardes'},
+  'guidance': {mods: {check: '1d4'}, dur: 'min', once: 'check', note: '+1d4 à un test de caractéristique'},
+  'aid': {mods: {hpMax: 5}, dur: '8h', perLevel: {hpMax: 5, from: 2}, note: '+5 PV max (et actuels)'},
+  'heroism': {mods: {note: 'Immunisé contre Effrayé, PV temporaires = mod. d’incantation au début de chaque tour'}, dur: 'min', note: 'Héroïsme'},
+  'false-life': {temp: '2d4+4', self: true, dur: 'hour', note: 'PV temporaires'},
+  'armor-of-agathys': {tempPer: 5, self: true, dur: 'hour', note: 'PV temporaires + 5 dégâts de froid aux attaquants au corps à corps'},
+  'magic-weapon': {mods: {atk: 1, dmg: 1}, dur: 'hour', perLevel: {atk: 1, dmg: 1, from: 2, step: 2}, note: '+1 attaque et dégâts'},
+  'elemental-weapon': {mods: {atk: 1, dmgDice: '1d4 élém.'}, dur: 'min', note: '+1 attaque, +1d4 dégâts'},
+  'divine-favor': {mods: {dmgDice: '1d4 radiant'}, dur: 'min', self: true, note: '+1d4 radiant aux attaques avec arme'},
+  'crusaders-mantle': {mods: {dmgDice: '1d4 radiant'}, dur: 'min', self: true, note: '+1d4 radiant (toi et tes alliés dans l’aura)'},
+  'fount-of-moonlight': {mods: {dmgDice: '2d6 radiant'}, dur: 'min', self: true, note: '+2d6 radiant au corps à corps, Résistance radiant'},
+  'warding-bond': {mods: {ac: 1, saveFlat: 1}, dur: 'hour', note: '+1 CA et sauvegardes'},
+  'fly': {mods: {speedNote: 'vol 18 m'}, dur: 'min', note: 'Vitesse de vol 18 m'},
+  'blur': {mods: {note: 'Désavantage aux attaques contre toi'}, dur: 'min', self: true, note: 'Flou'},
+  'mirror-image': {mods: {note: '3 doubles illusoires'}, dur: 'min', self: true, note: 'Images miroir'},
+  'protection-from-evil-and-good': {mods: {note: 'Protégé contre aberrations, célestes, élémentaires, fées, fiélons, morts-vivants'}, dur: 'min', note: 'Protection'},
+  'enlarge-reduce': {mods: {note: 'Taille modifiée (Avantage Force et +1d4 dégâts si agrandi)'}, dur: 'min', note: 'Agrandi / rapetissé'},
+  'spirit-guardians': {mods: {note: 'Esprits gardiens autour de toi (émanation de 4,50 m)'}, dur: 'min', self: true, note: 'Esprits gardiens'},
+  'stoneskin': {mods: {note: 'Résistance contondant, perforant, tranchant'}, dur: 'hour', note: 'Peau de pierre'},
+  'greater-invisibility': {mods: {note: 'Invisible'}, dur: 'min', note: 'Invisibilité suprême'},
+  'invisibility': {mods: {note: 'Invisible (jusqu’à une attaque ou un sort)'}, dur: 'hour', note: 'Invisibilité'},
+  'freedom-of-movement': {mods: {note: 'Ignore terrain difficile, Paralysé, Entravé'}, dur: 'hour', note: 'Liberté de mouvement'},
+  'death-ward': {mods: {note: 'La 1re fois que tu tombes à 0 PV, tu restes à 1 PV'}, dur: '8h', note: 'Protection contre la mort'},
+  'resistance': {mods: {note: 'Réduit de 1d4 les dégâts d’un type choisi'}, dur: 'min', note: 'Résistance'},
+  'expeditious-retreat': {mods: {note: 'Foncer en action Bonus'}, dur: 'min', self: true, note: 'Repli expéditif'},
+  'darkvision': {mods: {note: 'Vision dans le noir 45 m'}, dur: '8h', note: 'Vision dans le noir'},
+  'see-invisibility': {mods: {note: 'Voit l’invisible'}, dur: 'hour', self: true, note: 'Détection de l’invisibilité'},
+  'enhance-ability': {mods: {note: 'Avantage aux tests d’une caractéristique'}, dur: 'hour', note: 'Amélioration de caractéristique'},
+  'spider-climb': {mods: {speedNote: 'escalade = Vitesse'}, dur: 'hour', note: 'Pattes d’araignée'},
+  'water-walk': {mods: {note: 'Marche sur les liquides'}, dur: 'hour', note: 'Marche sur l’onde'},
+  'fire-shield': {mods: {note: 'Résistance froid ou feu, riposte 2d8'}, dur: 'min', self: true, note: 'Bouclier de feu'},
+  'holy-aura': {mods: {note: 'Avantage aux sauvegardes, attaques contre toi avec Désavantage'}, dur: 'min', note: 'Aura sacrée'},
+  'foresight': {mods: {note: 'Avantage à tous tes Tests d20, attaques contre toi avec Désavantage'}, dur: '8h', note: 'Prémonition'},
+};
+const DURL = {round: '1 round', min: 'concentration / minutes', hour: '1 heure', '8h': '8 heures'};
+function fx(c){ return c.effects || (c.effects = []); }
+function fxSum(c, k){ return fx(c).reduce((s, e) => s + (+(e.mods || {})[k] || 0), 0); }
+function fxHas(c, k){ return fx(c).some(e => e.mods && e.mods[k] !== undefined && e.mods[k] !== '' && e.mods[k] !== 0); }
+function fxList(c, k){ return fx(c).filter(e => e.mods && e.mods[k]).map(e => ({n: e.n, v: e.mods[k]})); }
+function fxTip(c, keys){ return fx(c).filter(e => keys.some(k => e.mods && e.mods[k])).map(e => e.n).join(', '); }
+function fxCls(c, keys){ if(!keys.some(k => fxHas(c, k))) return ''; const neg = keys.some(k => fxSum(c, k) < 0); return (neg ? ' fx-down' : ' fx-up') + (Date.now() - (window._fxAt || 0) < 1800 ? ' fx-pop' : ''); }
+function addEffect(c, e){ fx(c).push({id: uid(), ...e}); window._fxAt = Date.now(); }
+function dropConcFx(c){ c.effects = fx(c).filter(e => !e.conc); }
 function speedTxt(c){
   if(c.speedOverride) return c.speedOverride;
   let ft = speedFt(c);
   const col = lvlRow(c)?.columns || {};
   if(col.unarmored_movement_feet && !equippedArmor(c)) ft += col.unarmored_movement_feet;
   if(c.classId === 'barbarian' && c.level >= 5 && !equippedArmor(c, 'heavy')) ft += 10;
+  ft += fxSum(c, 'speedFt'); fx(c).forEach(e => { if(e.mods?.speedX) ft *= e.mods.speedX; });
   ft -= exhaustion(c) * 5;
-  return m(Math.max(0, ft));
+  const notes = fxList(c, 'speedNote').map(x => x.v);
+  return m(Math.max(0, ft)) + (notes.length ? ', ' + notes.join(', ') : '');
 }
 function equippedArmor(c, cat){
   return (c.inv || []).map(i => i.ref && i.equipped && get('armor', i.ref)).find(a => a && a.d.category !== 'shield' && (!cat || a.d.category === cat));
@@ -470,7 +553,7 @@ function acAuto(c){
   if(hasShield(c)) ac += 2;
   return ac + (+c.acMisc || 0);
 }
-function ac(c){ return c.acOverride ? +c.acOverride : acAuto(c); }
+function ac(c){ let v = c.acOverride ? +c.acOverride : acAuto(c); if(fxHas(c, 'acMage') && !equippedArmor(c)) v = Math.max(v, 13 + am(c, 'dexterity') + (hasShield(c) ? 2 : 0) + (+c.acMisc || 0)); fx(c).forEach(e => { if(e.mods?.acMin) v = Math.max(v, e.mods.acMin); }); return v + fxSum(c, 'ac'); }
 function slotMax(c){
   const r = {}; const col = castCols(c);
   for(let i = 1; i <= 9; i++){ const o = c.slotOverride?.[i]; r[i] = (o !== undefined && o !== '' && o !== null) ? +o : (col['slot_' + i] || 0); }
@@ -561,7 +644,7 @@ function spellDC(c){ const ca = castAb(c); if(OV(c.dcO)) return +c.dcO; return c
 function spellAtk(c){ const ca = castAb(c); if(OV(c.atkO)) return +c.atkO; return ca ? pb(c) + am(c, ca) : null; }
 function hitDie(c){ if(OV(c.hdDieO)) return +c.hdDieO; return cls(c)?.d.hit_die || +c.customHitDie || 8; }
 function avgHp(c){ const hd = hitDie(c), cm = am(c, 'constitution'); return hd + cm + (c.level - 1) * (hd / 2 + 1 + cm); }
-function hpMax(c){ return c.hp.maxOverride ? +c.hp.maxOverride : Math.max(1, avgHp(c) + (+c.hp.bonus || 0)); }
+function hpMax(c){ return (c.hp.maxOverride ? +c.hp.maxOverride : Math.max(1, avgHp(c) + (+c.hp.bonus || 0))) + fxSum(c, 'hpMax'); }
 function allSpells(){ return S.spell.concat(custom.spells); }
 function spellById(id){ return get('spell', id) || custom.spells.find(s => s.id === id); }
 function maxSpellLevel(c){ const sm = slotMax(c); let mx = 0; for(let i = 1; i <= 9; i++) if(sm[i]) mx = i; const p = pact(c); if(p) mx = Math.max(mx, p.lvl); return mx; }
@@ -606,8 +689,11 @@ function rollD20(label, bonus){
   const a = d(20), b = d(20); let pick = a, det = '' + a;
   if(advMode === 1){ pick = Math.max(a, b); det = a + ' | ' + b + ' (avantage)'; }
   if(advMode === -1){ pick = Math.min(a, b); det = a + ' | ' + b + ' (désavantage)'; }
-  const tot = pick + bonus - ex;
-  toast('<div class="small mute">' + esc(label) + '</div><div class="res">' + tot + '</div><div class="small mute">d20 [' + det + '] ' + sg(bonus) + (ex ? ' − ' + ex + ' (épuisement)' : '') + '</div>', pick === 20 ? 'crit' : pick === 1 ? 'fail' : '');
+  let extra = 0, xt = '';
+  if(c){ const kind = /^Attaque|Mains nues/.test(label) ? 'attack' : /Sauvegarde|contre la mort/.test(label) ? 'save' : 'check';
+    for(const e of fx(c).slice()){ const dd = e.mods?.[kind]; if(!dd) continue; const mm = String(dd).match(/(\d+)d(\d+)/); if(!mm) continue; let r = 0; for(let i = 0; i < +mm[1]; i++) r += d(+mm[2]); extra += r; xt += ' + ' + esc(e.n) + ' [' + r + ']'; if(e.once === kind){ c.effects = fx(c).filter(x => x !== e); save(c.id); setTimeout(render, 50); } } }
+  const tot = pick + bonus - ex + extra;
+  toast('<div class="small mute">' + esc(label) + '</div><div class="res">' + tot + '</div><div class="small mute">d20 [' + det + '] ' + sg(bonus) + xt + (ex ? ' − ' + ex + ' (épuisement)' : '') + '</div>', pick === 20 ? 'crit' : pick === 1 ? 'fail' : '');
 }
 function rollExpr(expr, label){
   const x = expr.replace(/\s/g, '').replace('−', '-');
@@ -788,12 +874,26 @@ function pips(n, used, act, extra, color){ let h = ''; for(let i = 0; i < n; i++
 function ein(path, cur, auto, w, type){ return '<input type="' + (type || 'number') + '" class="einp" data-b="' + path + '" data-rr value="' + esc(OV(cur) ? cur : '') + '" placeholder="' + esc(auto) + '" style="width:' + (w || 60) + 'px">'; }
 function esel(path, cur, opts){ return '<select class="einp" data-b="' + path + '" data-rr>' + opts + '</select>'; }
 function hiddenF(c, id){ return (c.hideF || []).includes(id); }
+function fxSummary(e){
+  const o = e.mods || {}; const p = [];
+  if(o.ac) p.push(sg(o.ac) + ' CA'); if(o.acMin) p.push('CA min ' + o.acMin); if(o.acMage) p.push('CA 13 + Dex');
+  if(o.speedFt) p.push('+' + m(o.speedFt)); if(o.speedX) p.push('Vitesse ×' + o.speedX); if(o.speedNote) p.push(o.speedNote);
+  if(o.hpMax) p.push('+' + o.hpMax + ' PV max'); if(o.atk) p.push(sg(o.atk) + ' attaque'); if(o.dmg) p.push(sg(o.dmg) + ' dégâts'); if(o.dmgDice) p.push('+' + o.dmgDice);
+  if(o.attack) p.push('+' + o.attack + ' attaques'); if(o.save) p.push('+' + o.save + ' sauvegardes'); if(o.check) p.push('+' + o.check + ' test'); if(o.saveFlat) p.push(sg(o.saveFlat) + ' sauvegardes');
+  if(o.note) p.push(o.note);
+  return p.join(' · ') || e.note || '';
+}
+function fxBanner(c){
+  const list = fx(c);
+  return '<div class="fxbar"><span class="fxbar-t">✨ Effets actifs</span>' + list.map(e => '<span class="fxchip' + (Date.now() - (window._fxAt || 0) < 1800 ? ' fx-pop' : '') + '" title="' + esc(fxSummary(e)) + '">' + (e.conc ? '🔵 ' : '') + '<b>' + esc(e.n) + '</b> <span class="fxs">' + esc(fxSummary(e)) + '</span><button class="fxx" data-act="fxDel" data-id="' + e.id + '" title="Terminer l’effet">✕</button></span>').join('') + '<button class="btn sm" data-act="fxAdd">＋ Effet</button></div>';
+}
 function renderSheet(){
   const c = C(); if(!TABS.some(t => t[0] === tab)) tab = 'p1';
   let h = '<div class="top"><div class="grow"><h1>' + esc(c.name) + '</h1><div class="mute small">' + esc(charLine(c)) + (campName(c.campaign) ? ' · 🗺️ ' + esc(campName(c.campaign)) : '') + '</div></div><span class="sync" id="sync">' + syncLabel() + '</span></div>';
   h += '<div class="row" style="margin-bottom:10px"><button class="btn" data-act="shortRest">☕ Repos court</button><button class="btn" data-act="longRest">🌙 Repos long</button><button class="btn" data-act="condModal">🩹 États' + (c.conditions.length || exhaustion(c) ? ' (' + (c.conditions.length + (exhaustion(c) ? 1 : 0)) + ')' : '') + '</button><button class="btn" data-act="featsModal">📖 Détail des aptitudes</button><button class="btn ' + (editMode ? 'gold' : '') + '" data-act="editToggle">' + (editMode ? '✓ Terminer les modifications' : '✏️ Modifier la fiche') + '</button></div>' + (editMode ? '<div class="editbanner">✏️ <b>Mode modification</b> — change n’importe quelle valeur directement sur la feuille. Une case laissée <b>vide</b> revient au calcul automatique (la valeur grisée). Touche « Terminer » quand tu as fini.</div>' : '');
   if(c.conc) h += '<div class="conc row between" style="margin-bottom:10px"><span>🔵 Concentration : <span class="ref" data-act="showSpell" data-id="' + c.conc + '">' + esc(spellById(c.conc)?.n || c.conc) + '</span></span><button class="btn sm" data-act="endConc">Terminer</button></div>';
   if(c.conditions.length || exhaustion(c)) h += '<div class="row" style="margin-bottom:10px">' + c.conditions.map(id => '<span class="chip on ref" data-act="show" data-t="condition" data-id="' + id + '">' + esc(nm('condition', id)) + '</span>').join('') + (exhaustion(c) ? '<span class="chip on">Épuisement ' + exhaustion(c) + ' (−' + exhaustion(c) * 2 + ' aux tests d20)</span>' : '') + '</div>';
+  h += fxBanner(c);
   h += '<div class="tabs">' + TABS.map(([k, l]) => '<button class="tab ' + (tab === k ? 'on' : '') + '" data-act="tab" data-v="' + k + '">' + l + '</button>').join('') + '</div>';
   h += tab === 'p2' ? page2(c) : tab === 'edit' ? tEdit(c) : page1(c);
   return h;
@@ -808,8 +908,8 @@ function page1(c){
      : hf('Historique', esc(bgx?.n || c.customBg || '')) + hf('Classe', esc(k?.n || c.customClass || '')) + hf('Espèce', esc(sp?.n || c.customSpecies || '')) + hf('Sous-classe', esc(sc?.n || c.customSub || ''))) +
     '</div></div>' +
     '<div class="bx lvlbox"><div class="big2">' + (editMode ? '<select class="einp" data-b="level" data-rr data-num>' + Array.from({length: 20}, (_, i) => opt(String(i + 1), String(i + 1), String(c.level))).join('') + '</select>' : c.level) + '</div><div class="bx-l">Niveau</div><input type="number" data-b="xp" value="' + (c.xp || 0) + '" class="xpinp"><div class="bx-l">PX</div></div>' +
-    '<div class="bx acbox" ' + (editMode ? '' : 'data-act="tab" data-v="edit"') + ' title="Calcul de la CA dans Réglages"><div class="shield"><div class="big2">' + (editMode ? ein('acOverride', c.acOverride, acAuto(c), 52) : ac(c)) + '</div></div><div class="bx-l">Classe d’armure</div><div class="tiny">' + (hasShield(c) ? 'bouclier équipé' : '&nbsp;') + '</div></div>' +
-    '<div class="bx hpbox"><div class="row between"><div><div class="big2" style="text-align:left">' + (editMode ? ein('hp.cur', c.hp.cur, '', 64) + ' / ' + ein('hp.maxOverride', c.hp.maxOverride, Math.max(1, avgHp(c) + (+c.hp.bonus || 0)), 64) : c.hp.cur + '<span class="mute" style="font-size:18px"> / ' + mx + '</span>') + '</div><div class="bx-l" style="text-align:left">Points de vie (actuels / max)</div></div><div style="text-align:center"><input type="number" data-b="hp.temp" data-rr value="' + (c.hp.temp || 0) + '" style="width:62px"><div class="bx-l">Temporaires</div></div></div>' +
+    '<div class="bx acbox' + fxCls(c, ['ac', 'acMin', 'acMage']) + '" ' + (editMode ? '' : 'data-act="tab" data-v="edit"') + ' title="' + esc(fxTip(c, ['ac', 'acMin', 'acMage']) || 'Calcul de la CA dans Réglages') + '"><div class="shield"><div class="big2">' + (editMode ? ein('acOverride', c.acOverride, acAuto(c), 52) : ac(c)) + '</div></div><div class="bx-l">Classe d’armure</div><div class="tiny">' + (hasShield(c) ? 'bouclier équipé' : '&nbsp;') + '</div></div>' +
+    '<div class="bx hpbox' + fxCls(c, ['hpMax']) + '"><div class="row between"><div><div class="big2" style="text-align:left">' + (editMode ? ein('hp.cur', c.hp.cur, '', 64) + ' / ' + ein('hp.maxOverride', c.hp.maxOverride, Math.max(1, avgHp(c) + (+c.hp.bonus || 0)), 64) : c.hp.cur + '<span class="mute" style="font-size:18px"> / ' + mx + '</span>') + '</div><div class="bx-l" style="text-align:left">Points de vie (actuels / max)</div></div><div style="text-align:center"><input type="number" data-b="hp.temp" data-rr value="' + (c.hp.temp || 0) + '" style="width:62px"><div class="bx-l">Temporaires</div></div></div>' +
     '<div class="hpbar" style="margin:6px 0"><div style="width:' + Math.max(0, Math.min(100, c.hp.cur / mx * 100)) + '%"></div></div>' +
     '<div class="row"><input type="number" id="hpAmt" placeholder="nb" style="width:72px"><button class="btn sm red" data-act="dmg">− Dégâts</button><button class="btn sm green" data-act="heal">+ Soins</button></div></div>' +
     '<div class="bx hdbox"><div class="big2" style="font-size:24px">' + (editMode ? ein('hdMaxO', c.hdMaxO, c.level, 50) + ' d' + ein('hdDieO', c.hdDieO, cls(c)?.d.hit_die || 8, 44) : hdLeft + '<span class="mute" style="font-size:15px"> / ' + hdMax(c) + '</span>') + '</div><div class="bx-l">Dés de vie ' + (editMode ? '(nombre, taille)' : '(d' + hitDie(c) + ')') + '</div><button class="btn sm" data-act="spendHd" ' + (hdLeft > 0 ? '' : 'disabled') + ' style="margin-top:4px">Dépenser</button></div>' +
@@ -821,7 +921,7 @@ function page1(c){
     (editMode ? bx('Bonus de maîtrise', '<div class="big2">' + ein('pbO', c.pbO, (lvlRow(c)?.proficiency_bonus ?? (Math.ceil(c.level / 4) + 1)), 56) + '</div>') + bx('Initiative', '<div class="big2">' + ein('initO', c.initO, sg(am(c, 'dexterity') + (hasFeat(c, 'alert') ? pb(c) : 0) + (+c.initMisc || 0)), 56) + '</div>') + bx('Vitesse', '<div class="big2">' + ein('speedOverride', c.speedOverride, speedTxt({...c, speedOverride: ''}), 110, 'text') + '</div>') + bx('Taille', '<div class="big2">' + ein('size', c.size, sizes, 60, 'text') + '</div>')
     : bx('Bonus de maîtrise', '<div class="big2">' + sg(pb(c)) + '</div>') +
     bx('Initiative', '<div class="big2">' + sg(initMod(c)) + '</div>', 'click', 'data-act="roll" data-l="Initiative" data-b="' + initMod(c) + '"') +
-    bx('Vitesse', '<div class="big2" style="font-size:22px;padding:4px 0">' + speedTxt(c) + '</div>') +
+    bx('Vitesse', '<div class="big2" style="font-size:' + (speedTxt(c).length > 8 ? 15 : 22) + 'px;padding:4px 0">' + speedTxt(c) + '</div>', fxCls(c, ['speedFt', 'speedX', 'speedNote'])) +
     bx('Taille', '<div class="big2" style="font-size:22px;padding:4px 0">' + esc(c.size || sizes) + '</div>')) +
     bx('Perception passive', '<div class="big2">' + (10 + skMod(c, 'perception')) + '</div>') +
     bx('Inspiration héroïque', '<div class="big2 insp">' + (c.inspiration ? '✦' : '○') + '</div>', 'click', 'data-act="toggleInsp"') +
@@ -830,7 +930,7 @@ function page1(c){
   const AS = ABSKILLS();
   h += '<div class="sh-body"><div class="sh-left"><div class="abgrid">' + AB.map(a => {
     return '<div class="abl"><div class="abl-h">' + esc(nm('ability', a)) + '</div><div class="abl-top"><div class="abl-mod click" data-act="roll" data-l="Test de ' + esc(nm('ability', a)) + '" data-b="' + am(c, a) + '"><div class="big2">' + sg(am(c, a)) + '</div><div class="tiny">modificateur</div></div><div class="abl-sc"><div style="font-weight:700;font-size:18px">' + (editMode ? ein('scoreO.' + a, c.scoreO?.[a], (+c.base[a] || 0) + (+c.bonus[a] || 0) + (+(c.misc?.[a]) || 0) + featBonus(c, a), 48) : score(c, a)) + '</div><div class="tiny">valeur</div></div></div>' +
-      '<div class="skl click save" data-act="roll" data-l="Sauvegarde de ' + esc(nm('ability', a)) + '" data-b="' + saveMod(c, a) + '"><span class="pdot ' + (saveProf(c, a) ? 'p1' : '') + '" data-act="toggleSave" data-a="' + a + '"></span><span class="nm">Jet de sauvegarde</span><span class="mod">' + (editMode ? ein('modO.save_' + a, c.modO?.['save_' + a], sg(am(c, a) + (saveProf(c, a) ? pb(c) : 0)), 48) : sg(saveMod(c, a))) + '</span></div>' +
+      '<div class="skl click save' + fxCls(c, ['save', 'saveFlat']) + '" data-act="roll" data-l="Sauvegarde de ' + esc(nm('ability', a)) + '" data-b="' + saveMod(c, a) + '"><span class="pdot ' + (saveProf(c, a) ? 'p1' : '') + '" data-act="toggleSave" data-a="' + a + '"></span><span class="nm">Jet de sauvegarde</span><span class="mod">' + (editMode ? ein('modO.save_' + a, c.modO?.['save_' + a], sg(am(c, a) + (saveProf(c, a) ? pb(c) : 0)), 48) : sg(saveMod(c, a))) + '</span></div>' +
       AS[a].map(s => { const p = skProf(c, s.id); return '<div class="skl click" data-act="roll" data-l="' + esc(s.n) + '" data-b="' + skMod(c, s.id) + '"><button class="pdot p' + p + '" data-act="cycleSkill" data-id="' + s.id + '">' + (p === 2 ? '◆' : '') + '</button><span class="nm">' + esc(s.n) + '</span><span class="mod">' + (editMode ? ein('modO.' + s.id, c.modO?.[s.id], sg(am(c, s.d.ability) + p * pb(c)), 48) : sg(skMod(c, s.id))) + '</span></div>'; }).join('') + '</div>';
   }).join('') + '</div>';
   // Formation
@@ -863,8 +963,8 @@ function cantripDice(c, s){
 }
 function attackRows(c){
   let h = '';
-  for(const i of (c.inv || [])){ const w = get('weapon', i.ref); if(!w) continue; const at = weaponAttack(c, w); if(OV(i.hitO)) at.hit = +i.hitO; if(OV(i.dmgO)) at.dmg = i.dmgO; if(editMode){ h += '<tr><td><b>' + esc(i.n) + '</b></td><td class="c">' + ein('inv.' + c.inv.indexOf(i) + '.hitO', i.hitO, sg(weaponAttack(c, w).hit), 60) + '</td><td class="c">' + ein('inv.' + c.inv.indexOf(i) + '.dmgO', i.dmgO, weaponAttack(c, w).dmg, 90, 'text') + '</td><td class="tiny">vide = calcul automatique</td></tr>'; continue; }
-    h += '<tr' + (i.equipped ? '' : ' class="dim"') + '><td><b class="ref" data-act="show" data-t="weapon" data-id="' + w.id + '">' + esc(i.n) + '</b></td><td class="c"><button class="btn sm" data-act="roll" data-l="Attaque : ' + esc(i.n) + '" data-b="' + at.hit + '">' + sg(at.hit) + '</button></td><td class="c"><button class="btn sm" data-act="rollExpr" data-x="' + esc(at.dmg) + '" data-l="Dégâts : ' + esc(i.n) + '">' + esc(at.dmg) + '</button> <span class="tiny">' + esc(nm('damage-type', w.d.damage_type)) + '</span>' + (at.vers ? ' <button class="btn sm" data-act="rollExpr" data-x="' + esc(at.vers) + '" data-l="À deux mains">' + esc(at.vers) + '</button>' : '') + '</td><td class="tiny">' + w.d.properties.map(p => PROP[p] || p).join(', ') + (w.d.mastery ? (w.d.properties.length ? ' · ' : '') + 'botte <span class="ref" data-act="show" data-t="mastery" data-id="' + w.d.mastery + '">' + esc(nm('mastery', w.d.mastery)) + '</span>' : '') + (at.prof ? '' : ' · non maîtrisée') + (i.equipped ? '' : ' · rangée') + '</td></tr>'; }
+  for(const i of (c.inv || [])){ const w = get('weapon', i.ref); if(!w) continue; const at = weaponAttack(c, w); if(OV(i.hitO)) at.hit = +i.hitO; if(OV(i.dmgO)) at.dmg = i.dmgO; const fa = fxSum(c, 'atk'), fdm = fxSum(c, 'dmg'), fdd = fxList(c, 'dmgDice').map(x => x.v); if(fa) at.hit += fa; if(fdm){ const mm = at.dmg.match(/^(\d*d\d+)([+−-]\d+)?$/); if(mm){ const b = (mm[2] ? +mm[2].replace('−', '-') : 0) + fdm; at.dmg = mm[1] + (b ? sg(b).replace('−', '-') : ''); } } at.fx = fa || fdm || fdd.length; at.fxd = fdd; if(editMode){ h += '<tr><td><b>' + esc(i.n) + '</b></td><td class="c">' + ein('inv.' + c.inv.indexOf(i) + '.hitO', i.hitO, sg(weaponAttack(c, w).hit), 60) + '</td><td class="c">' + ein('inv.' + c.inv.indexOf(i) + '.dmgO', i.dmgO, weaponAttack(c, w).dmg, 90, 'text') + '</td><td class="tiny">vide = calcul automatique</td></tr>'; continue; }
+    h += '<tr' + (i.equipped ? '' : ' class="dim"') + '><td><b class="ref" data-act="show" data-t="weapon" data-id="' + w.id + '">' + esc(i.n) + '</b></td><td class="c"><button class="btn sm' + (at.fx ? fxCls(c, ['atk', 'dmg', 'dmgDice']) : '') + '" data-act="roll" data-l="Attaque : ' + esc(i.n) + '" data-b="' + at.hit + '">' + sg(at.hit) + '</button></td><td class="c"><button class="btn sm' + (at.fx ? fxCls(c, ['atk', 'dmg', 'dmgDice']) : '') + '" data-act="rollExpr" data-x="' + esc(at.dmg) + '" data-l="Dégâts : ' + esc(i.n) + '">' + esc(at.dmg) + '</button> <span class="tiny">' + esc(nm('damage-type', w.d.damage_type)) + '</span>' + (at.fxd && at.fxd.length ? at.fxd.map(x => ' <span class="fxtag">✨ +' + esc(x) + '</span>').join('') : '') + (at.vers ? ' <button class="btn sm" data-act="rollExpr" data-x="' + esc(at.vers) + '" data-l="À deux mains">' + esc(at.vers) + '</button>' : '') + '</td><td class="tiny">' + w.d.properties.map(p => PROP[p] || p).join(', ') + (w.d.mastery ? (w.d.properties.length ? ' · ' : '') + 'botte <span class="ref" data-act="show" data-t="mastery" data-id="' + w.d.mastery + '">' + esc(nm('mastery', w.d.mastery)) + '</span>' : '') + (at.prof ? '' : ' · non maîtrisée') + (i.equipped ? '' : ' · rangée') + '</td></tr>'; }
   const ca = castAb(c);
   const all = c.spells.map(x => x.id).concat(alwaysSpells(c));
   for(const id of [...new Set(all)]){ const s = spellById(id); if(!s || s.d.level !== 0 || !/dégâts/.test(s.t || '')) continue;
@@ -1282,10 +1382,11 @@ const A = {
   heal(){ const c = C(); const n = +$('#hpAmt').value || 0; if(n <= 0) return; c.hp.cur = Math.min(hpMax(c), c.hp.cur + n); if(c.hp.cur > 0) c.death = {s: 0, f: 0}; save(c.id); render(); },
   spendHd(){ const c = C(); const hd = hitDie(c); const r = d(hd); const g = Math.max(0, r + am(c, 'constitution')); c.hdUsed = (c.hdUsed || 0) + 1; c.hp.cur = Math.min(hpMax(c), c.hp.cur + g); save(c.id); render(); toast('<div class="small mute">Dé de vie</div><div class="res">+' + g + ' PV</div><div class="small mute">d' + hd + ' [' + r + '] ' + sg(am(c, 'constitution')) + '</div>'); },
   death(el){ const c = C(); const k = el.dataset.k, i = +el.dataset.i; c.death[k] = c.death[k] > i ? i : i + 1; save(c.id); render(); },
-  shortRest(){ const c = C(); c.pactUsed = 0; for(const r of resources(c)){ if(r.rest === 'short') c.resUsed[r.key] = 0; else if(r.rest === 'short1') c.resUsed[r.key] = Math.max(0, (c.resUsed[r.key] || 0) - 1); } save(c.id); render(); toast('☕ Repos court terminé<div class="small mute">Magie de pacte et ressources de repos court récupérées. Dépense tes dés de vie si besoin.</div>'); },
-  longRest(){ const c = C(); c.hp.cur = hpMax(c); c.hp.temp = 0; c.hdUsed = 0; c.slotsUsed = {}; c.pactUsed = 0; c.resUsed = {}; c.death = {s: 0, f: 0}; c.conc = ''; if(c.exhaustion) c.exhaustion--; save(c.id); render(); toast('🌙 Repos long terminé<div class="small mute">PV, dés de vie, emplacements et ressources restaurés' + (c.exhaustion >= 0 ? ', épuisement −1' : '') + '.</div>'); },
+  shortRest(){ const c = C(); c.pactUsed = 0; c.effects = fx(c).filter(e => e.dur === '8h'); if(c.conc && !fx(c).some(e => e.conc)) {}  for(const r of resources(c)){ if(r.rest === 'short') c.resUsed[r.key] = 0; else if(r.rest === 'short1') c.resUsed[r.key] = Math.max(0, (c.resUsed[r.key] || 0) - 1); } save(c.id); render(); toast('☕ Repos court terminé<div class="small mute">Magie de pacte et ressources de repos court récupérées. Dépense tes dés de vie si besoin.</div>'); },
+  longRest(){ const c = C(); c.effects = []; c.hp.cur = hpMax(c); c.hp.temp = 0; c.hdUsed = 0; c.slotsUsed = {}; c.pactUsed = 0; c.resUsed = {}; c.death = {s: 0, f: 0}; c.conc = ''; if(c.exhaustion) c.exhaustion--; save(c.id); render(); toast('🌙 Repos long terminé<div class="small mute">PV, dés de vie, emplacements et ressources restaurés' + (c.exhaustion >= 0 ? ', épuisement −1' : '') + '.</div>'); },
   res(el){ const c = C(); const k = el.dataset.k, i = +el.dataset.i, mx = +el.dataset.max; const avail = mx - (c.resUsed[k] || 0); c.resUsed[k] = Math.max(0, Math.min(mx, (c.resUsed[k] || 0) + (i < avail ? 1 : -1))); save(c.id); render(); },
   resUse(el){ const c = C(); const r = resources(c).find(x => x.key === el.dataset.k); if(!r) return; const u = c.resUsed[r.key] || 0; if(u >= r.max){ toast('Plus d’utilisation disponible', 'fail'); return; }
+    if(r.key === 'rages' && !fx(c).some(e => e.sid === 'rage')){ const rd = lvlRow(c)?.columns?.rage_damage || 2; addEffect(c, {n: 'Rage', sid: 'rage', dur: 'min', mods: {dmg: rd, note: 'Résistance contondant/perforant/tranchant, Avantage aux tests et sauvegardes de Force (bonus aux dégâts : attaques utilisant la Force)'}}); }
     if(r.max > 10 && !el.dataset.n){ form([['n', 'Combien en dépenser ? (reste ' + (r.max - u) + ')', 'number', 1]], v => { const n = Math.max(1, Math.min(r.max - u, +v.n || 1)); c.resUsed[r.key] = u + n; save(c.id); toast('✨ ' + esc(r.n) + ' : −' + n + '<div class="small mute">Il en reste ' + (r.max - u - n) + ' / ' + r.max + '</div>'); }, r.n); return; } c.resUsed[r.key] = u + 1; save(c.id); render(); toast('⚔️ ' + esc(r.n) + '<div class="small mute">Il en reste ' + (r.max - u - 1) + ' / ' + r.max + '</div>'); },
   resStep(el){ const c = C(); const r = resources(c).find(x => x.key === el.dataset.k); c.resUsed[r.key] = Math.max(0, Math.min(r.max, (c.resUsed[r.key] || 0) + +el.dataset.v)); save(c.id); render(); },
   addRes(){ form([['n', 'Nom', 'text', ''], ['max', 'Utilisations max', 'number', 1], ['rest', 'Récupération', 'select', 'long', [['long', 'Repos long'], ['short', 'Repos court'], ['short1', '1 au repos court, tout au long']]]], v => { const c = C(); c.customRes.push({id: uid(), n: v.n || 'Ressource', max: +v.max || 1, rest: v.rest}); save(c.id); }, 'Nouvelle ressource'); },
@@ -1306,9 +1407,15 @@ const A = {
   cast(el){ const c = C(); const s = spellById(el.dataset.id); const l = el.dataset.l;
     if(l === 'pact') c.pactUsed = (c.pactUsed || 0) + 1; else if(l !== 'free' && l !== 'ritual') c.slotsUsed[l] = (c.slotsUsed[l] || 0) + 1;
     let msg = '✨ ' + esc(s.n) + (l === 'pact' ? ' (pacte)' : l === 'ritual' ? ' (rituel)' : l !== 'free' ? ' au niveau ' + l : '');
-    if(s.d.concentration){ if(c.conc && c.conc !== s.id) msg += '<div class="small mute">Fin de la concentration sur ' + esc(spellById(c.conc)?.n || '') + '</div>'; c.conc = s.id; }
-    save(c.id); closeModal(true); render(); toast(msg); },
-  endConc(){ const c = C(); c.conc = ''; save(c.id); render(); },
+    if(s.d.concentration){ if(c.conc && c.conc !== s.id) msg += '<div class="small mute">Fin de la concentration sur ' + esc(spellById(c.conc)?.n || '') + '</div>'; dropConcFx(c); c.conc = s.id; }
+    const F = SPELLFX[s.id]; const lvl = l === 'pact' ? pact(c)?.lvl : (+l || s.d.level);
+    save(c.id); closeModal(true); render(); toast(msg);
+    if(F){ if(F.self) applySpellFx(c, s, lvl); else { pendFx = {sid: s.id, lvl}; openModal('<h2>✨ ' + esc(s.n) + '</h2><p>Sur qui lances-tu ce sort ?</p><p class="small mute">' + esc(F.note || '') + '</p><div class="row" style="justify-content:flex-end"><button class="btn" data-act="close">Sur quelqu’un d’autre</button><button class="btn gold" data-act="fxSelf">Sur moi — l’afficher sur ma fiche</button></div>'); } } },
+  fxSelf(){ const c = C(); if(pendFx) applySpellFx(c, spellById(pendFx.sid), pendFx.lvl); pendFx = null; closeModal(true); },
+  fxDel(el, ev){ ev.stopPropagation(); const c = C(); const e = fx(c).find(x => x.id === el.dataset.id); c.effects = fx(c).filter(x => x.id !== el.dataset.id); if(e?.conc && c.conc === e.sid){ c.conc = ''; } if(e?.mods?.hpMax) c.hp.cur = Math.min(c.hp.cur, hpMax(c)); save(c.id); render(); },
+  fxAdd(){ form([['n', 'Nom de l’effet', 'text', ''], ['ac', 'Bonus de CA', 'number', ''], ['speed', 'Bonus de Vitesse (en m)', 'number', ''], ['hpMax', 'Bonus de PV max', 'number', ''], ['atk', 'Bonus d’attaque', 'number', ''], ['dmg', 'Bonus de dégâts', 'number', ''], ['saveFlat', 'Bonus aux sauvegardes', 'number', ''], ['note', 'Note (résistance, avantage…)', 'text', ''], ['conc', 'Lié à ma concentration', 'check', false]],
+    v => { const c = C(); const mods = {}; for(const k of ['ac', 'hpMax', 'atk', 'dmg', 'saveFlat']) if(+v[k]) mods[k] = +v[k]; if(+v.speed) mods.speedFt = Math.round(+v.speed / 0.3); if(v.note) mods.note = v.note; addEffect(c, {n: v.n || 'Effet', mods, conc: !!v.conc, sid: v.conc ? c.conc : ''}); if(mods.hpMax) c.hp.cur += mods.hpMax; save(c.id); }, 'Nouvel effet'); },
+  endConc(){ const c = C(); c.conc = ''; dropConcFx(c); c.hp.cur = Math.min(c.hp.cur, hpMax(c)); save(c.id); render(); },
   newSpell(el){
     const s = el?.dataset?.id ? custom.spells.find(x => x.id === el.dataset.id) : null; const d0 = s?.d || {level: 1, school: 'evocation', casting_time: 'action', range: {kind: 'feet', feet: 60}, components: {verbal: true, somatic: true, material: ''}, duration: 'instantanée', concentration: false, ritual: false};
     form([['n', 'Nom', 'text', s?.n || ''], ['level', 'Niveau', 'select', d0.level, Array.from({length: 10}, (_, i) => [i, i ? 'Niveau ' + i : 'Sort mineur'])], ['school', 'École', 'select', d0.school, Object.entries(SCHOOL)], ['ct', 'Temps d’incantation', 'text', d0.casting_time], ['rng', 'Portée (ex. 18 m, Contact, Personnelle)', 'text', d0.range.text || (d0.range.kind === 'feet' ? m(d0.range.feet) : spellMeta({d: d0}).rng)], ['comp', 'Composantes (ex. V, S)', 'text', [d0.components.verbal && 'V', d0.components.somatic && 'S'].filter(Boolean).join(', ')], ['mat', 'Composante matérielle', 'text', d0.components.material || ''], ['dur', 'Durée', 'text', d0.duration], ['conc', 'Concentration', 'check', d0.concentration], ['rit', 'Rituel', 'check', d0.ritual], ['cls', 'Classes (ex. Magicien, Ensorceleur)', 'text', (s?.c || []).map(k => nm('class', k)).join(', ')], ['t', 'Description (dans tes mots ou recopiée de ton livre)', 'textarea', s?.t || '']],
