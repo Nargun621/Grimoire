@@ -387,6 +387,7 @@ async function initCloud(){
 function cls(c){ return get('class', c.classId); }
 function lvlRow(c){ const k = cls(c); return k ? k.d.levels[Math.min(20, Math.max(1, c.level)) - 1] : null; }
 const OV = v => v !== undefined && v !== null && v !== '';
+let editMode = false;
 const APP_URL = 'https://nargun621.github.io/Grimoire/';
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if(view === 'home' || view === 'welcome') render(); });
@@ -822,6 +823,10 @@ function createFromDraft(){
 
 /* ============ RENDU ============ */
 function render(){
+  try{ renderInner(); }
+  catch(e){ console.error(e); $('#app').innerHTML = '<div class="card" style="margin-top:20px"><h2>Oups, un problème d’affichage</h2><p>Tes données sont en sécurité. Reviens à l’accueil et réessaie ; si ça recommence, envoie ce message à Claude :</p><pre style="white-space:pre-wrap;font-size:12px">' + esc(String(e && e.message || e)) + '</pre><button class="btn gold" data-act="go" data-v="home">🏠 Retour à l’accueil</button></div>'; }
+}
+function renderInner(){
   const y = window.scrollY;
   let h = '';
   if(view === 'home' && !profOk()) view = 'welcome';
