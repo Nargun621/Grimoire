@@ -176,6 +176,7 @@ hr{border:none;border-top:1px solid var(--line);margin:12px 0}
 @media (max-width:520px){.abgrid,.sh-two{grid-template-columns:1fr}.sh-head{grid-template-columns:1fr 1fr}}
 /* ===== Thème fantaisie ===== */
 .camp{margin-bottom:22px}
+.fchip.lin{background:linear-gradient(#f3e3ff,#e2cdf5);border-color:#8a63b8;color:#3b2160;font-weight:600}
 .fxbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px;padding:6px 10px;border-radius:10px;background:rgba(20,40,30,.35);border:1px solid #3c6b50}
 .fxbar-t{font-family:Cinzel,Georgia,serif;color:#9fe0b5;font-weight:700;font-size:13px;margin-right:4px}
 .fxchip{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(#e3f6e9,#c7ebd3);color:#163d26;border:1px solid #4fa36d;border-radius:999px;padding:3px 4px 3px 10px;font-size:13px;box-shadow:0 0 10px rgba(90,210,130,.45)}
@@ -463,7 +464,7 @@ function spellCounts(c){
   return {can: own.filter(x => x.s.d.level === 0).length, prep: own.filter(x => x.s.d.level > 0 && x.prep && !x.always).length, maxCan: col.cantrips || 0, maxPrep: col.prepared_spells || 0};
 }
 function addSpell(c, id){
-  if(alwaysSpells(c).includes(id)){ toast('Déjà toujours préparé grâce à ta sous-classe', 'fail'); return false; }
+  if(alwaysSpells(c).includes(id)){ toast('Déjà toujours préparé (sous-classe ou espèce)', 'fail'); return false; }
   if(c.spells.some(x => x.id === id)){ toast('Ce sort est déjà dans ta liste', 'fail'); return false; }
   const s = spellById(id); const k = spellCounts(c);
   if(s.d.level === 0){
@@ -475,9 +476,42 @@ function addSpell(c, id){
   if(!canPrep) toast('Ajouté, mais <b>non préparé</b><div class="small mute">Tu as déjà ' + k.prep + ' / ' + k.maxPrep + ' sorts préparés.</div>');
   return true;
 }
+/* ===== Lignages et héritages d'espèce ===== */
+const LINEAGES = {
+  elf: {label: 'Lignage elfique', spellAb: true, opts: {
+    drow: {n: 'Drow', spells: {1: ['dancing-lights'], 3: ['faerie-fire'], 5: ['darkness']}, note: 'Vision dans le noir portée à 36 m. Sort mineur lumières dansantes ; lueurs féeriques au niveau 3 et ténèbres au niveau 5 (chacun une fois sans emplacement par Repos long).'},
+    'high-elf': {n: 'Haut-elfe', spells: {1: ['prestidigitation'], 3: ['detect-magic'], 5: ['misty-step']}, note: 'Sort mineur prestidigitation (échangeable contre un autre sort mineur de Magicien à chaque Repos long) ; détection de la magie au niveau 3 et foulée brumeuse au niveau 5 (chacun une fois sans emplacement par Repos long).'},
+    'wood-elf': {n: 'Elfe sylvestre', speedFt: 5, spells: {1: ['druidcraft'], 3: ['longstrider'], 5: ['pass-without-trace']}, note: 'Vitesse 10,5 m. Sort mineur druidisme ; grande foulée au niveau 3 et passage sans trace au niveau 5 (chacun une fois sans emplacement par Repos long).'}}},
+  tiefling: {label: 'Héritage fiélon', spellAb: true, base: ['thaumaturgy'], opts: {
+    abyssal: {n: 'Abyssal', spells: {1: ['poison-spray'], 3: ['ray-of-sickness'], 5: ['hold-person']}, note: 'Résistance aux dégâts de poison. Sort mineur bouffée de poison ; rayon empoisonné au niveau 3 et immobilisation de personne au niveau 5 (une fois chacun sans emplacement par Repos long).'},
+    chthonic: {n: 'Chthonien', spells: {1: ['chill-touch'], 3: ['false-life'], 5: ['ray-of-enfeeblement']}, note: 'Résistance aux dégâts nécrotiques. Sort mineur contact glacial ; simulacre de vie au niveau 3 et rayon affaiblissant au niveau 5 (une fois chacun sans emplacement par Repos long).'},
+    infernal: {n: 'Infernal', spells: {1: ['fire-bolt'], 3: ['hellish-rebuke'], 5: ['darkness']}, note: 'Résistance aux dégâts de feu. Sort mineur trait de feu ; représailles infernales au niveau 3 et ténèbres au niveau 5 (une fois chacun sans emplacement par Repos long).'}}},
+  gnome: {label: 'Lignage gnome', spellAb: true, opts: {
+    forest: {n: 'Gnome des forêts', spells: {1: ['minor-illusion', 'speak-with-animals']}, note: 'Sort mineur illusion mineure ; communication avec les animaux toujours préparé, lançable sans emplacement autant de fois que ton bonus de maîtrise par Repos long.'},
+    rock: {n: 'Gnome des roches', spells: {1: ['mending', 'prestidigitation']}, note: 'Sorts mineurs réparation et prestidigitation ; tu peux fabriquer de petits mécanismes (jouet, briquet, boîte à musique) en 10 minutes.'}}},
+  goliath: {label: 'Ascendance gigantesque', opts: {
+    cloud: {n: 'Géant des nuages', note: 'Saut des nuages : par une action Bonus, tu te téléportes de 9 m.'},
+    fire: {n: 'Géant du feu', note: 'Brûlure du feu : quand tu touches avec une attaque, +1d10 dégâts de feu.'},
+    frost: {n: 'Géant du givre', note: 'Morsure du givre : quand tu touches, +1d6 dégâts de froid et la Vitesse de la cible baisse de 3 m jusqu’au début de ton prochain tour.'},
+    hill: {n: 'Géant des collines', note: 'Culbute des collines : quand tu touches une créature de taille G ou inférieure, tu peux la faire tomber À terre.'},
+    stone: {n: 'Géant des pierres', note: 'Endurance de la pierre : par une Réaction quand tu subis des dégâts, tu les réduis de 1d12 + ton modificateur de Constitution.'},
+    storm: {n: 'Géant des tempêtes', note: 'Tonnerre de la tempête : par une Réaction quand une créature à 18 m ou moins te blesse, elle subit 1d8 dégâts de tonnerre.'}}},
+  dragonborn: {label: 'Ancêtre draconique', opts: {
+    brass: {n: 'Airain (feu)', dmg: 'feu'}, silver: {n: 'Argent (froid)', dmg: 'froid'}, white: {n: 'Blanc (froid)', dmg: 'froid'}, blue: {n: 'Bleu (foudre)', dmg: 'foudre'}, bronze: {n: 'Bronze (foudre)', dmg: 'foudre'},
+    copper: {n: 'Cuivre (acide)', dmg: 'acide'}, black: {n: 'Noir (acide)', dmg: 'acide'}, gold: {n: 'Or (feu)', dmg: 'feu'}, red: {n: 'Rouge (feu)', dmg: 'feu'}, green: {n: 'Vert (poison)', dmg: 'poison'}}},
+};
+for(const o of Object.values(LINEAGES.dragonborn.opts)) o.note = 'Ton Souffle inflige des dégâts de ' + o.dmg + ', et tu as la Résistance aux dégâts de ' + o.dmg + '.';
+function lin(c){ const L = LINEAGES[c.speciesId]; return L ? L.opts[c.lineage] || null : null; }
+function linSpells(c){ const L = LINEAGES[c.speciesId]; const o = lin(c); const out = (L?.base || []).slice(); if(o?.spells) for(const [l, ids] of Object.entries(o.spells)) if(c.level >= +l) out.push(...ids); return out; }
+function linSelect(attr, spId, val, abVal){
+  const L = LINEAGES[spId]; if(!L) return '';
+  return '<div class="field"><label>' + L.label + '</label><select ' + attr + '="lineage" data-rr>' + opt('', '— Choisir —', val || '') + Object.entries(L.opts).map(([k, o]) => opt(k, o.n, val || '')).join('') + '</select></div>' +
+    (L.spellAb ? '<div class="field"><label>Caractéristique pour ces sorts</label><select ' + attr + '="lineageAb" data-rr>' + ['intelligence', 'wisdom', 'charisma'].map(a => opt(a, nm('ability', a), abVal || 'charisma')).join('') + '</select></div>' : '');
+}
 function alwaysSpells(c){
   const sp = sub(c)?.d.spells || {}; const out = [];
   for(const [l, ids] of Object.entries(sp)) if(c.level >= +l) for(const id of ids) if(!out.includes(id)) out.push(id);
+  for(const id of linSpells(c)) if(!out.includes(id)) out.push(id);
   return out;
 }
 function exhaustion(c){ return +c.exhaustion || 0; }
@@ -543,7 +577,7 @@ function speedTxt(c){
   const col = lvlRow(c)?.columns || {};
   if(col.unarmored_movement_feet && !equippedArmor(c)) ft += col.unarmored_movement_feet;
   if(c.classId === 'barbarian' && c.level >= 5 && !equippedArmor(c, 'heavy')) ft += 10;
-  ft += fxSum(c, 'speedFt'); fx(c).forEach(e => { if(e.mods?.speedX) ft *= e.mods.speedX; });
+  ft += (lin(c)?.speedFt || 0) + fxSum(c, 'speedFt'); fx(c).forEach(e => { if(e.mods?.speedX) ft *= e.mods.speedX; });
   ft -= exhaustion(c) * 5;
   const notes = fxList(c, 'speedNote').map(x => x.v);
   return m(Math.max(0, ft)) + (notes.length ? ', ' + notes.join(', ') : '');
@@ -643,7 +677,8 @@ function resources(c){
   if(c.classId === 'cleric' || c.classId === 'paladin'){} // déjà via channel_divinity
   const sc = sub(c);
   for(const r of (SUBRES[c.subclassId] || [])) if(c.level >= r.lvl){ const mx = r.max(c); if(mx > 0) out.push({key: 's_' + c.subclassId + '_' + r.id, n: r.n, max: mx, rest: typeof r.rest === 'function' ? r.rest(c) : r.rest, feat: r.feat}); }
-  for(const r of (SPRES[c.speciesId] || [])) if(c.level >= r.lvl) out.push({key: 'sp_' + r.id, n: r.n, max: r.max(c), rest: r.rest});
+  for(const r of (SPRES[c.speciesId] || [])) if(c.level >= r.lvl){ let n = r.n; const o = lin(c); if(o?.spells && (r.id === 'l3' || r.id === 'l5')){ const id = o.spells[r.id === 'l3' ? 3 : 5]?.[0]; if(id) n = (LINEAGES[c.speciesId].label) + ' : ' + (spellById(id)?.n || id) + ' gratuit'; } out.push({key: 'sp_' + r.id, n, max: r.max(c), rest: r.rest}); }
+  if(c.speciesId === 'gnome' && c.lineage === 'forest') out.push({key: 'sp_animals', n: 'Communication avec les animaux gratuite', max: pb(c), rest: 'long'});
   for(const r of (CLRES[c.classId] || [])) if(c.level >= r.lvl) out.push({key: 'cl_' + r.id, n: r.n, max: r.max(c), rest: r.rest});
   const fids = [...new Set([originFeat(c)].concat(picks(c).map(p => p.f)).filter(Boolean))];
   for(const f of fids) for(const r of (FEATRES[f] || [])) out.push({key: 'ft_' + f + '_' + r.id, n: r.n, max: r.max(c), rest: r.rest});
@@ -739,7 +774,7 @@ function itemName(ref){ return get('weapon', ref)?.n || get('armor', ref)?.n || 
 function refType(ref){ for(const t of ['weapon','armor','item','tool','magic-item']) if(get(t, ref)) return t; return null; }
 function createFromDraft(){
   const dr = draft; const k = get('class', dr.classId); const bg = get('background', dr.backgroundId);
-  const c = {id: uid(), profile: prof || '', campaign: dr.campaign || '', name: dr.name.trim() || 'Sans nom', level: +dr.level || 1, classId: dr.classId, customClass: dr.customClass, subclassId: dr.subclassId, customSub: dr.customSub,
+  const c = {id: uid(), lineage: dr.lineage || '', lineageAb: dr.lineageAb || 'charisma', profile: prof || '', campaign: dr.campaign || '', name: dr.name.trim() || 'Sans nom', level: +dr.level || 1, classId: dr.classId, customClass: dr.customClass, subclassId: dr.subclassId, customSub: dr.customSub,
     speciesId: dr.speciesId, customSpecies: dr.customSpecies, backgroundId: dr.backgroundId, customBg: dr.customBg, alignment: dr.alignment,
     base: draftBase(dr), bonus: draftBonus(dr), misc: {}, skills: {}, originFeat: bg ? null : (dr.originFeat || null), feats: [], customFeats: [],
     hp: {cur: 0, temp: 0, bonus: 0, maxOverride: ''}, hdUsed: 0, death: {s: 0, f: 0}, conditions: [], exhaustion: 0, inspiration: false,
@@ -781,7 +816,7 @@ function renderDock(){
 }
 function charLine(c){
   const k = cls(c); const sub = get('subclass', c.subclassId);
-  const spn = get('species', c.speciesId)?.n || c.customSpecies || '';
+  const spn = (get('species', c.speciesId)?.n || c.customSpecies || '') + (lin(c) ? ' (' + lin(c).n + ')' : '');
   return (spn ? spn + ' · ' : '') + (k?.n || c.customClass || 'Classe ?') + (sub ? ' (' + sub.n + ')' : c.customSub ? ' (' + c.customSub + ')' : '') + ' niv. ' + c.level;
 }
 function campOpts(sel){ return opt('', '— Sans campagne —', sel) + (custom.campaigns || []).map(x => opt(x.id, x.n, sel)).join(''); }
@@ -854,6 +889,7 @@ function renderCreate(){
   h += '<div class="card" style="margin-top:12px"><h2>3. Espèce</h2><div class="grid g2"><div class="field"><label>Espèce</label><select data-dr="speciesId" data-rr>' + opt('', '— Choisir —', dr.speciesId) + S.species.slice().sort(byName).map(s => opt(s.id, s.n, dr.speciesId)).join('') + opt('custom', 'Autre (saisie libre)', dr.speciesId) + '</select></div>';
   if(dr.speciesId === 'custom') h += '<div class="field"><label>Nom de l’espèce</label><input data-dr="customSpecies" value="' + esc(dr.customSpecies) + '"></div>';
   h += '</div>';
+  if(LINEAGES[dr.speciesId]) h += '<div class="grid g2" style="margin-top:8px">' + linSelect('data-dr', dr.speciesId, dr.lineage, dr.lineageAb) + '</div>' + (LINEAGES[dr.speciesId].opts[dr.lineage] ? '<p class="small">' + esc(LINEAGES[dr.speciesId].opts[dr.lineage].note) + '</p>' : '<p class="small gold">⚠️ Choisis ton ' + LINEAGES[dr.speciesId].label.toLowerCase() + '.</p>');
   if(sp) h += '<p class="small mute">Vitesse ' + m(sp.d.speed_feet) + ' · Traits : ' + sp.d.traits.map(t => '<span class="ref" data-act="show" data-t="feature" data-id="' + t + '">' + esc(nm('feature', t)) + '</span>').join(', ') + '</p>';
   h += '</div>';
   // historique
@@ -976,7 +1012,7 @@ function page1(c){
   (c.options || []).forEach(id => feats.push(['option', id]));
   const chips = list => list.map(([t, id]) => !get(t, id) ? '' : editMode ? '<span class="fchip ' + (hiddenF(c, id) ? 'hid' : '') + '" data-act="toggleHide" data-id="' + id + '">' + (hiddenF(c, id) ? '👁 ' : '✕ ') + esc(get(t, id).n) + '</span>' : hiddenF(c, id) ? '' : '<span class="fchip" data-act="show" data-t="' + t + '" data-id="' + id + '">' + esc(get(t, id).n) + '</span>').join('');
   h += '<div class="bx" style="margin-top:10px"><div class="fchips">' + chips(feats) + (c.customFeats || []).map(f => '<span class="fchip" data-act="' + (editMode ? 'editCF' : 'showCF') + '" data-id="' + f.id + '">' + (editMode ? '✎ ' : '') + esc(f.n) + '</span>').join('') + (editMode ? '<span class="fchip add" data-act="editCF">＋ aptitude</span>' : '') + '</div><div class="bx-l">Aptitudes de classe' + (sc ? ' — ' + esc(sc.n) : '') + ' · touche pour lire</div></div>';
-  h += '<div class="sh-two"><div class="bx"><div class="fchips">' + (sp ? chips(sp.d.traits.map(t => ['feature', t])) : '<span class="tiny">' + esc(c.customSpecies || '') + '</span>') + '</div><div class="bx-l">Traits d’espèce</div></div>' +
+  h += '<div class="sh-two"><div class="bx"><div class="fchips">' + (lin(c) ? '<span class="fchip lin" data-act="showLin">✦ ' + esc(LINEAGES[c.speciesId].label) + ' : ' + esc(lin(c).n) + '</span>' : LINEAGES[c.speciesId] ? '<span class="fchip add" data-act="tab" data-v="edit">⚠️ Choisir ' + esc(LINEAGES[c.speciesId].label.toLowerCase()) + '</span>' : '') + (sp ? chips(sp.d.traits.map(t => ['feature', t])) : '<span class="tiny">' + esc(c.customSpecies || '') + '</span>') + '</div><div class="bx-l">Traits d’espèce</div></div>' +
     '<div class="bx"><div class="fchips">' + chips([originFeat(c)].filter(Boolean).map(f => ['feat', f])) + picks(c).map(p => get('feat', p.f) ? '<span class="fchip" data-act="show" data-t="feat" data-id="' + p.f + '">' + esc(get('feat', p.f).n) + (Object.keys(p.b || {}).length ? ' <b>' + Object.entries(p.b).map(([a, v]) => '+' + v + ' ' + ABS[a]).join(', ') + '</b>' : '') + '</span>' : '').join('') + '<span class="fchip add" data-act="featsModal">＋ gérer</span></div><div class="bx-l">Dons</div></div></div>';
   h += '</div></div></div>';
   return h;
@@ -1074,7 +1110,7 @@ function page2(c){
   const KC = spellCounts(c), nCan = KC.can, nPrep = KC.prep;
   h += '<div class="bx"><div class="row between" style="margin-bottom:6px"><span class="small">' + (col.cantrips ? 'Sorts mineurs <b>' + nCan + '</b>/' + col.cantrips + ' · ' : '') + (col.prepared_spells ? 'Préparés <b>' + nPrep + '</b>/' + col.prepared_spells : '') + '</span><span class="row"><button class="btn sm gold" data-act="openPicker">＋ Sorts</button><button class="btn sm" data-act="newSpell">✎ Sort perso</button></span></div>';
   h += '<table class="tbl spt"><thead><tr><th title="préparé">Prép.</th><th>Niv.</th><th style="text-align:left">Nom</th><th>Incantation</th><th>Portée</th><th>C R M</th><th style="text-align:left">Notes</th></tr></thead><tbody>' + (mine.map(x => { const s = x.s, d = s.d, mt = spellMeta(s);
-    const prep = d.level === 0 ? '<span class="tiny">—</span>' : x.auto ? '<span class="pdot p2" title="toujours préparé (sous-classe)">★</span>' : '<button class="pdot ' + (x.always ? 'p2' : x.prep ? 'p1' : '') + '" data-act="prep" data-id="' + x.id + '">' + (x.always ? '★' : '') + '</button>';
+    const prep = d.level === 0 ? '<span class="tiny">—</span>' : x.auto ? '<span class="pdot p2" title="toujours préparé (sous-classe ou espèce)">★</span>' : '<button class="pdot ' + (x.always ? 'p2' : x.prep ? 'p1' : '') + '" data-act="prep" data-id="' + x.id + '">' + (x.always ? '★' : '') + '</button>';
     return '<tr class="' + (d.level && !x.prep && !x.always ? 'dim' : '') + ' click" data-act="showSpell" data-id="' + s.id + '"><td class="c">' + (editMode && !x.auto ? '<button class="btn sm red" data-act="unlearn" data-id="' + s.id + '">✕</button>' : prep) + '</td><td class="c">' + (d.level || 'm') + '</td><td><b>' + esc(s.n) + '</b>' + (s.src === 'phb' ? ' <span class="badge">Manuel</span>' : '') + '</td><td class="c tiny">' + esc(mt.ct.split(',')[0]) + '</td><td class="c tiny">' + esc(mt.rng) + '</td><td class="c tiny">' + (d.concentration ? 'C ' : '') + (d.ritual ? 'R ' : '') + (d.components.material ? 'M' : '') + '</td><td class="tiny">' + esc(d.duration) + '</td></tr>'; }).join('') || '<tr><td colspan="7" class="tiny" style="text-align:center;padding:14px">Aucun sort — touche « ＋ Sorts »</td></tr>') + '</tbody></table>';
   h += '<div class="tiny" style="margin-top:4px">Touche un sort pour lire son effet et le <b>lancer</b> (l’emplacement est consommé automatiquement). Rond : vide → préparé → toujours préparé.</div><div class="bx-l">Sorts mineurs & sorts préparés</div></div>';
   // Équipement
@@ -1163,7 +1199,7 @@ function tSpells(c){
   for(let l = 0; l <= 9; l++){
     const g = mine.filter(x => x.s.d.level === l).sort((a, b) => a.s.n.localeCompare(b.s.n, 'fr'));
     if(!g.length) continue;
-    h += '<div class="lvlhead"><span>' + (l ? 'Niveau ' + l : 'Sorts mineurs') + '</span></div><div class="card list" style="padding:4px 10px">' + g.map(x => spellRow(x.s, x.auto ? '<span class="pdot p2" title="toujours préparé (sous-classe)">★</span>' : l ? '<button class="pdot ' + (x.always ? 'p2' : x.prep ? 'p1' : '') + '" data-act="prep" data-id="' + x.id + '" title="préparé">' + (x.always ? '★' : '') + '</button>' : '')).join('') + '</div>';
+    h += '<div class="lvlhead"><span>' + (l ? 'Niveau ' + l : 'Sorts mineurs') + '</span></div><div class="card list" style="padding:4px 10px">' + g.map(x => spellRow(x.s, x.auto ? '<span class="pdot p2" title="toujours préparé (sous-classe ou espèce)">★</span>' : l ? '<button class="pdot ' + (x.always ? 'p2' : x.prep ? 'p1' : '') + '" data-act="prep" data-id="' + x.id + '" title="préparé">' + (x.always ? '★' : '') + '</button>' : '')).join('') + '</div>';
   }
   if(mine.some(x => x.s.d.level)) h += '<p class="small mute">● préparé · ★ toujours préparé (toucher le rond pour changer : vide → préparé → toujours → vide).</p>';
   return h;
@@ -1243,6 +1279,7 @@ function tEdit(c){
   if(c.subclassId === 'custom') h += '<div class="field"><label>Nom de la sous-classe</label><input data-b="customSub" value="' + esc(c.customSub || '') + '"></div>';
   h += '<div class="field"><label>Espèce</label><select data-b="speciesId" data-rr>' + S.species.slice().sort(byName).map(x => opt(x.id, x.n, c.speciesId)).join('') + opt('custom', 'Autre (saisie libre)', c.speciesId) + '</select></div>';
   if(c.speciesId === 'custom') h += '<div class="field"><label>Nom de l’espèce</label><input data-b="customSpecies" value="' + esc(c.customSpecies || '') + '"></div>';
+  h += linSelect('data-b', c.speciesId, c.lineage, c.lineageAb);
   h += '<div class="field"><label>Historique</label><select data-b="backgroundId" data-rr>' + S.background.slice().sort(byName).map(x => opt(x.id, x.n, c.backgroundId)).join('') + opt('custom', 'Autre (saisie libre)', c.backgroundId) + '</select></div>';
   if(c.backgroundId === 'custom') h += '<div class="field"><label>Nom de l’historique</label><input data-b="customBg" value="' + esc(c.customBg || '') + '"></div>';
   h += '</div></div>';
@@ -1359,9 +1396,9 @@ function pickerHtml(){
   const c = C(); const f = picker; const r = filterSpells(allSpells(), f, f.q || '').filter(s => !f.maxOnly || s.d.level <= Math.max(maxSpellLevel(c), 0));
   const have = new Set(c.spells.map(x => x.id));
   const K = spellCounts(c);
-  return '<h2>Ajouter des sorts</h2><p class="small" style="margin-top:-6px">' + (K.maxCan ? 'Sorts mineurs <b>' + K.can + '</b> / ' + K.maxCan + ' · ' : '') + (K.maxPrep ? 'Sorts préparés <b>' + K.prep + '</b> / ' + K.maxPrep : '') + ' <span class="mute">· ★ = déjà donné par ta sous-classe</span></p><input class="search" id="pkQ" placeholder="Rechercher…" value="' + esc(f.q || '') + '">' + spellFilters(f, 'pk') + '<div class="row"><button class="chip ' + (f.maxOnly ? 'on' : '') + '" data-act="pkTog" data-k="maxOnly">Seulement les niveaux que je peux lancer</button></div><div id="pkRes" class="list" style="margin-top:8px">' + pickRows(r, have) + '</div>';
+  return '<h2>Ajouter des sorts</h2><p class="small" style="margin-top:-6px">' + (K.maxCan ? 'Sorts mineurs <b>' + K.can + '</b> / ' + K.maxCan + ' · ' : '') + (K.maxPrep ? 'Sorts préparés <b>' + K.prep + '</b> / ' + K.maxPrep : '') + ' <span class="mute">· ★ = déjà donné par ta sous-classe ou ton espèce</span></p><input class="search" id="pkQ" placeholder="Rechercher…" value="' + esc(f.q || '') + '">' + spellFilters(f, 'pk') + '<div class="row"><button class="chip ' + (f.maxOnly ? 'on' : '') + '" data-act="pkTog" data-k="maxOnly">Seulement les niveaux que je peux lancer</button></div><div id="pkRes" class="list" style="margin-top:8px">' + pickRows(r, have) + '</div>';
 }
-function pickRows(r){ const c = C(); const have = new Set(c.spells.map(x => x.id)); const AW = alwaysSpells(c); return r.slice(0, 300).map(s => spellRow(s, AW.includes(s.id) ? '<span class="pdot p2" title="toujours préparé (sous-classe)">★</span>' : '<button class="pdot ' + (have.has(s.id) ? 'p1' : '') + '" data-act="pkToggle" data-id="' + s.id + '">' + (have.has(s.id) ? '✓' : '') + '</button>', 'showSpellPk')).join('') || '<div class="empty">Aucun sort</div>'; }
+function pickRows(r){ const c = C(); const have = new Set(c.spells.map(x => x.id)); const AW = alwaysSpells(c); return r.slice(0, 300).map(s => spellRow(s, AW.includes(s.id) ? '<span class="pdot p2" title="toujours préparé (sous-classe ou espèce)">★</span>' : '<button class="pdot ' + (have.has(s.id) ? 'p1' : '') + '" data-act="pkToggle" data-id="' + s.id + '">' + (have.has(s.id) ? '✓' : '') + '</button>', 'showSpellPk')).join('') || '<div class="empty">Aucun sort</div>'; }
 
 /* ============ ACTIONS ============ */
 function setPath(o, path, v){ const ps = path.split('.'); let t = o; for(let i = 0; i < ps.length - 1; i++){ if(t[ps[i]] == null || typeof t[ps[i]] !== 'object') t[ps[i]] = {}; t = t[ps[i]]; } t[ps[ps.length - 1]] = v; }
@@ -1436,7 +1473,7 @@ const A = {
   pactSlot(el){ const c = C(); const i = +el.dataset.i, mx = +el.dataset.max; const avail = mx - (c.pactUsed || 0); c.pactUsed = Math.max(0, Math.min(mx, (c.pactUsed || 0) + (i < avail ? 1 : -1))); save(c.id); render(); },
   prep(el, ev){ ev.stopPropagation(); const c = C(); const x = c.spells.find(s => s.id === el.dataset.id); if(!x) return; if(x.always){ x.always = false; x.prep = false; } else if(x.prep){ x.always = true; } else { const k = spellCounts(c); if(k.maxPrep && k.prep >= k.maxPrep){ toast('Limite de sorts préparés atteinte (' + k.maxPrep + ')<div class="small mute">Retire la préparation d’un autre sort d’abord.</div>', 'fail'); return; } x.prep = true; } save(c.id); render(); },
   openPicker(){ const c = C(); picker = {cls: c.classId !== 'custom' && get('class', c.classId)?.d.spell_list?.length ? c.classId : (sub(c)?.d.caster ? 'wizard' : ''), lvl: '', school: '', conc: false, rit: false, maxOnly: true, q: ''}; openModal(pickerHtml()); },
-  pkToggle(el, ev){ ev.stopPropagation(); const c = C(); const id = el.dataset.id; if(alwaysSpells(c).includes(id)){ toast('Déjà toujours préparé grâce à ta sous-classe'); return; } const i = c.spells.findIndex(x => x.id === id); if(i >= 0){ c.spells.splice(i, 1); if(c.conc === id) c.conc = ''; } else if(!addSpell(c, id)) return; save(c.id); render(); refreshPicker(); const sc = $('#modals .modal')?.scrollTop || 0; drawModal(); const md = $('#modals .modal'); if(md) md.scrollTop = sc; },
+  pkToggle(el, ev){ ev.stopPropagation(); const c = C(); const id = el.dataset.id; if(alwaysSpells(c).includes(id)){ toast('Déjà toujours préparé (sous-classe ou espèce)'); return; } const i = c.spells.findIndex(x => x.id === id); if(i >= 0){ c.spells.splice(i, 1); if(c.conc === id) c.conc = ''; } else if(!addSpell(c, id)) return; save(c.id); render(); refreshPicker(); const sc = $('#modals .modal')?.scrollTop || 0; drawModal(); const md = $('#modals .modal'); if(md) md.scrollTop = sc; },
   pkTog(el){ picker[el.dataset.k] = !picker[el.dataset.k]; mstack[mstack.length - 1] = pickerHtml(); drawModal(); },
   lfTog(el){ libF[el.dataset.k] = !libF[el.dataset.k]; render(); },
   learn(el){ const c = C(); if(!addSpell(c, el.dataset.id)) return; save(c.id); render(); refreshPicker(); mstack[mstack.length - 1] = spellDetail(spellById(el.dataset.id), c); drawModal(); },
@@ -1462,6 +1499,7 @@ const A = {
         save(null); }, s ? 'Modifier le sort' : 'Nouveau sort');
   },
   formOk(){ const v = readForm(); const cb = formCb; closeModal(); if(cb) cb(v); render(); },
+  showLin(){ const c = C(); const L = LINEAGES[c.speciesId], o = lin(c); if(!o) return; const sp = linSpells(c); openModal('<h2>' + esc(L.label) + ' : ' + esc(o.n) + '</h2><div class="txt"><p>' + esc(o.note) + '</p>' + (sp.length ? '<p><b>Sorts toujours préparés à ton niveau :</b> ' + sp.map(id => '<span class="ref" data-act="showSpell" data-id="' + id + '">' + esc(spellById(id)?.n || id) + '</span>').join(', ') + (L.spellAb ? ' <span class="mute">(caractéristique : ' + esc(nm('ability', c.lineageAb || 'charisma')) + ')</span>' : '') + '</p>' : '') + '</div>'); },
   editToggle(){ editMode = !editMode; render(); toast(editMode ? '✏️ Mode modification activé' : '✓ Modifications enregistrées'); },
   toggleHide(el){ const c = C(); c.hideF = c.hideF || []; const i = c.hideF.indexOf(el.dataset.id); if(i >= 0) c.hideF.splice(i, 1); else c.hideF.push(el.dataset.id); save(c.id); render(); },
   condModal(){ openModal(condHtml); },
@@ -1542,6 +1580,7 @@ document.addEventListener('change', ev => {
     let v = el.value; if(el.dataset.dr === 'level' || el.dataset.dr.startsWith('manual.')) v = +v;
     setPath(draft, el.dataset.dr, v);
     if(el.dataset.dr === 'classId'){ draft.skills = []; draft.subclassId = ''; }
+    if(el.dataset.dr === 'speciesId'){ draft.lineage = ''; }
     if(el.dataset.dr === 'backgroundId'){ draft.bg2 = ''; draft.bg1 = ''; }
     render(); return;
   }
@@ -1550,6 +1589,7 @@ document.addEventListener('change', ev => {
     if(el.type === 'number') v = v === '' ? '' : +v; else if(el.hasAttribute('data-num')) v = +v;
     setPath(c, el.dataset.b, v);
     if(el.dataset.b === 'classId'){ c.subclassId = ''; }
+    if(el.dataset.b === 'speciesId'){ c.lineage = ''; }
     save(c.id); if(el.hasAttribute('data-rr')) render(); return;
   }
   if(el.dataset.lf !== undefined){ libF[el.dataset.lf] = el.value; render(); return; }
