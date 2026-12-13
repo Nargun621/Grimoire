@@ -250,6 +250,14 @@ body{background:radial-gradient(ellipse at 50% -10%,#3b2a1c 0%,#20160f 55%) #201
 input,select,textarea{background:rgba(255,253,246,.9);border-color:#b8975a}
 .hpbar{background:#e3cfa6;border:1px solid #b8975a}.hpbar>div{background:linear-gradient(90deg,#7a1d14,#c0442f)}
 .conc{background:#e3edf8;color:var(--ink)}
+.welcome{text-align:center;margin:34px 0 24px}
+.wel-t{font-size:44px;font-weight:900;color:#f6e6c0;text-shadow:0 2px 0 #000;letter-spacing:.08em}
+.wel-s{color:#cdb68b;margin-top:4px}
+.shbtn{display:block;margin:0 auto 4px;font-size:12px!important;padding:3px 9px!important}
+.shbtn.on{background:linear-gradient(#a2342a,#74201a);color:#f8e8c4;border-color:#4c130e}
+.chip.blink{background:#a3261b!important;border-color:#ff6a55!important;color:#fff!important;animation:blinkred 1s ease-in-out infinite}
+@keyframes blinkred{0%,100%{opacity:1;box-shadow:0 0 0 rgba(255,60,40,0)}50%{opacity:.5;box-shadow:0 0 14px rgba(255,60,40,.95)}}
+@media (prefers-reduced-motion:reduce){.chip.blink{animation:none}}
 </style>
 </head>
 <body>
@@ -293,7 +301,8 @@ const nm = (t, id) => get(t, id)?.n || id;
 
 /* ============ ÉTAT ============ */
 let chars = {};          // id → personnage
-let custom = {spells: [], campaigns: []}; let homeCamp = ''; // sorts personnalisés (communs à tous les persos)
+let custom = {spells: [], campaigns: [], profiles: []}; let homeCamp = '';
+let prof = (() => { try{ return localStorage.getItem('grimoire-dnd-2024-prof') || ''; }catch(e){ return ''; } })(); // sorts personnalisés (communs à tous les persos)
 let cur = null;          // id du perso affiché
 let view = 'home';       // home | sheet | create | library
 let tab = 'main';
@@ -310,7 +319,7 @@ const C = () => chars[cur];
 /* ============ SAUVEGARDE ============ */
 const LS = 'grimoire-dnd-2024';
 function lsSave(){ try{ localStorage.setItem(LS, JSON.stringify({chars, custom})); }catch(e){} }
-function lsLoad(){ try{ const d = JSON.parse(localStorage.getItem(LS) || 'null'); if(d){ chars = d.chars || {}; custom = d.custom || {spells:[]}; custom.spells = custom.spells || []; custom.campaigns = custom.campaigns || []; } }catch(e){} }
+function lsLoad(){ try{ const d = JSON.parse(localStorage.getItem(LS) || 'null'); if(d){ chars = d.chars || {}; custom = d.custom || {spells:[]}; custom.spells = custom.spells || []; custom.campaigns = custom.campaigns || []; custom.profiles = custom.profiles || []; } }catch(e){} }
 const pending = new Map(); let writing = new Set();
 function save(id){
   if(id){ const c = chars[id]; if(c) c.updated = Date.now(); }
@@ -327,7 +336,7 @@ async function flush(key){
   writing.add(key);
   try{
     const ref = db.collection('data/users/' + userId).doc(key);
-    if(key === '_custom') await ref.set({spells: custom.spells, campaigns: custom.campaigns || [], cu: custom.cu || 0});
+    if(key === '_custom') await ref.set({spells: custom.spells, campaigns: custom.campaigns || [], profiles: custom.profiles || [], cu: custom.cu || 0});
     else if(chars[key]) await ref.set({json: JSON.stringify(chars[key]), updated: chars[key].updated || 0});
     else await ref.delete();
     if(!pending.size) setSync('cloud');
@@ -354,7 +363,7 @@ async function initCloud(){
     const seen = new Set();
     for(const doc of snap.docs){
       const v = doc.data();
-      if(doc.id === '_custom'){ if(v.campaigns && (v.cu || 0) > (custom.cu || 0)){ custom.campaigns = v.campaigns; custom.cu = v.cu; changed = true; } if(v.spells){ const ids = new Set(custom.spells.map(s => s.id)); for(const s of v.spells) if(!ids.has(s.id)) custom.spells.push(s); changed = true; } continue; }
+      if(doc.id === '_custom'){ if(v.campaigns && (v.cu || 0) > (custom.cu || 0)){ custom.campaigns = v.campaigns; if(v.profiles) custom.profiles = v.profiles; custom.cu = v.cu; changed = true; } if(v.spells){ const ids = new Set(custom.spells.map(s => s.id)); for(const s of v.spells) if(!ids.has(s.id)) custom.spells.push(s); changed = true; } continue; }
       seen.add(doc.id);
       try{
         const c = JSON.parse(v.json);
@@ -542,7 +551,10 @@ function speedTxt(c){
 function equippedArmor(c, cat){
   return (c.inv || []).map(i => i.ref && i.equipped && get('armor', i.ref)).find(a => a && a.d.category !== 'shield' && (!cat || a.d.category === cat));
 }
-function hasShield(c){ return (c.inv || []).some(i => i.equipped && i.ref === 'shield'); }
+function isShieldItem(i){ if(!i) return false; if(i.ref === 'shield') return true; const mi = get('magic-item', i.ref); if(mi && /shield/.test(mi.id)) return true; return !i.ref && /bouclier/i.test(i.n || ''); }
+function shieldItems(c){ return (c.inv || []).filter(isShieldItem); }
+function shieldBonus(c){ let best = 0; for(const i of shieldItems(c)){ if(!i.equipped) continue; const plus = (String(i.n || '').match(/\+\s?(\d)/) || [])[1]; best = Math.max(best, 2 + (plus ? +plus : 0)); } return best; }
+function hasShield(c){ return shieldBonus(c) > 0; }
 function acAuto(c){
   const dx = am(c, 'dexterity'); const a = equippedArmor(c); let ac;
   if(a){ ac = a.d.base_ac + (a.d.category === 'heavy' ? 0 : (a.d.dex_cap != null ? Math.min(dx, a.d.dex_cap) : dx)); }
@@ -550,10 +562,10 @@ function acAuto(c){
   else if(c.classId === 'monk' && !hasShield(c)) ac = 10 + dx + am(c, 'wisdom');
   else if(c.subclassId === 'college-of-dance' && !hasShield(c)) ac = 10 + dx + am(c, 'charisma');
   else ac = 10 + dx;
-  if(hasShield(c)) ac += 2;
+  ac += shieldBonus(c);
   return ac + (+c.acMisc || 0);
 }
-function ac(c){ let v = c.acOverride ? +c.acOverride : acAuto(c); if(fxHas(c, 'acMage') && !equippedArmor(c)) v = Math.max(v, 13 + am(c, 'dexterity') + (hasShield(c) ? 2 : 0) + (+c.acMisc || 0)); fx(c).forEach(e => { if(e.mods?.acMin) v = Math.max(v, e.mods.acMin); }); return v + fxSum(c, 'ac'); }
+function ac(c){ let v = c.acOverride ? +c.acOverride : acAuto(c); if(fxHas(c, 'acMage') && !equippedArmor(c)) v = Math.max(v, 13 + am(c, 'dexterity') + shieldBonus(c) + (+c.acMisc || 0)); fx(c).forEach(e => { if(e.mods?.acMin) v = Math.max(v, e.mods.acMin); }); return v + fxSum(c, 'ac'); }
 function slotMax(c){
   const r = {}; const col = castCols(c);
   for(let i = 1; i <= 9; i++){ const o = c.slotOverride?.[i]; r[i] = (o !== undefined && o !== '' && o !== null) ? +o : (col['slot_' + i] || 0); }
@@ -727,7 +739,7 @@ function itemName(ref){ return get('weapon', ref)?.n || get('armor', ref)?.n || 
 function refType(ref){ for(const t of ['weapon','armor','item','tool','magic-item']) if(get(t, ref)) return t; return null; }
 function createFromDraft(){
   const dr = draft; const k = get('class', dr.classId); const bg = get('background', dr.backgroundId);
-  const c = {id: uid(), campaign: dr.campaign || '', name: dr.name.trim() || 'Sans nom', level: +dr.level || 1, classId: dr.classId, customClass: dr.customClass, subclassId: dr.subclassId, customSub: dr.customSub,
+  const c = {id: uid(), profile: prof || '', campaign: dr.campaign || '', name: dr.name.trim() || 'Sans nom', level: +dr.level || 1, classId: dr.classId, customClass: dr.customClass, subclassId: dr.subclassId, customSub: dr.customSub,
     speciesId: dr.speciesId, customSpecies: dr.customSpecies, backgroundId: dr.backgroundId, customBg: dr.customBg, alignment: dr.alignment,
     base: draftBase(dr), bonus: draftBonus(dr), misc: {}, skills: {}, originFeat: bg ? null : (dr.originFeat || null), feats: [], customFeats: [],
     hp: {cur: 0, temp: 0, bonus: 0, maxOverride: ''}, hdUsed: 0, death: {s: 0, f: 0}, conditions: [], exhaustion: 0, inspiration: false,
@@ -748,19 +760,21 @@ function createFromDraft(){
 function render(){
   const y = window.scrollY;
   let h = '';
-  if(view === 'home') h = renderHome();
+  if(view === 'home' && !profOk()) view = 'welcome';
+  if(view === 'welcome') h = renderWelcome();
+  else if(view === 'home') h = renderHome();
   else if(view === 'create') h = renderCreate();
   else if(view === 'library') h = renderLibrary();
   else if(view === 'sheet' && C()) h = renderSheet();
-  else { view = 'home'; h = renderHome(); }
+  else if(profOk()){ view = 'home'; h = renderHome(); } else { view = 'welcome'; h = renderWelcome(); }
   $('#app').innerHTML = h + renderDock();
   if(typeof mstack[mstack.length - 1] === 'function') drawModal();
   if(view === 'sheet' || view === 'library') window.scrollTo(0, y);
 }
 function renderDock(){
   return '<div class="dock">' +
-    (view !== 'home' ? '<button class="btn sm" data-act="go" data-v="home">🏠 Campagnes</button>' : '') +
-    (cur && chars[cur] && view !== 'sheet' ? '<button class="btn sm" data-act="go" data-v="sheet">📜 ' + esc(chars[cur].name) + '</button>' : '') +
+    (view !== 'home' && view !== 'welcome' ? '<button class="btn sm" data-act="go" data-v="home">🏠 Campagnes</button>' : '') +
+    (cur && chars[cur] && view !== 'sheet' && view !== 'welcome' ? '<button class="btn sm" data-act="go" data-v="sheet">📜 ' + esc(chars[cur].name) + '</button>' : '') +
     (view !== 'library' ? '<button class="btn sm" data-act="go" data-v="library">📚 Bibliothèque</button>' : '') +
     '<div class="adv"><button class="' + (advMode === -1 ? 'on' : '') + '" data-act="adv" data-v="-1">Désav.</button><button class="' + (advMode === 0 ? 'on' : '') + '" data-act="adv" data-v="0">Normal</button><button class="' + (advMode === 1 ? 'on' : '') + '" data-act="adv" data-v="1">Avant.</button></div>' +
     '<button class="btn sm" data-act="dice">🎲 Dés</button></div>';
@@ -774,7 +788,7 @@ function campOpts(sel){ return opt('', '— Sans campagne —', sel) + (custom.c
 function campName(id){ return (custom.campaigns || []).find(x => x.id === id)?.n || ''; }
 function charCard(c){
   const mx = hpMax(c);
-  return '<div class="card home-card ccard" data-act="open" data-id="' + c.id + '"><div class="row between"><h2 style="margin:0">' + esc(c.name) + '</h2><span class="chip">CA ' + ac(c) + '</span></div><div class="mute small">' + esc(charLine(c)) + '</div><div class="row" style="margin-top:8px"><span class="small">PV ' + c.hp.cur + ' / ' + mx + '</span><div class="hpbar" style="flex:1"><div style="width:' + Math.max(0, Math.min(100, c.hp.cur / mx * 100)) + '%"></div></div></div></div>';
+  return '<div class="card home-card ccard" data-act="open" data-id="' + c.id + '"><div class="row between"><h2 style="margin:0">' + esc(c.name) + '</h2><span class="chip">CA ' + ac(c) + '</span></div><div class="mute small">' + esc(charLine(c)) + '</div>' + (!c.profile ? '<button class="btn sm" style="margin-top:6px" data-act="claimChar" data-id="' + c.id + '">👤 Mettre dans mon profil</button>' : '') + '<div class="row" style="margin-top:8px"><span class="small">PV ' + c.hp.cur + ' / ' + mx + '</span><div class="hpbar" style="flex:1"><div style="width:' + Math.max(0, Math.min(100, c.hp.cur / mx * 100)) + '%"></div></div></div></div>';
 }
 function campSection(x, list){
   const id = x ? x.id : '';
@@ -784,13 +798,25 @@ function campSection(x, list){
   h += '<div class="grid g2">' + list.map(charCard).join('') + '<div class="card home-card newchar" data-act="create" data-camp="' + id + '"><span class="cz gold" style="font-size:17px">＋ Créer un personnage' + (x ? ' dans cette campagne' : '') + '</span></div></div></section>';
   return h;
 }
+function profOk(){ return !!prof && (custom.profiles || []).some(p => p.id === prof); }
+function profName(){ return (custom.profiles || []).find(p => p.id === prof)?.n || ''; }
+function mine(c){ const P = custom.profiles || []; return !c.profile || c.profile === prof || !P.some(p => p.id === c.profile); }
+function setProf(id){ prof = id; try{ localStorage.setItem('grimoire-dnd-2024-prof', id); }catch(e){} }
+function renderWelcome(){
+  const P = custom.profiles || [];
+  let h = '<div class="welcome"><div class="cz wel-t">⚔️ Grimoire</div><div class="wel-s">Fiches de personnage D&amp;D 2024</div></div>';
+  h += '<div class="camp-banner"><div class="grow"><div class="camp-title">Qui joue ?</div><div class="camp-sub">' + (P.length ? 'Choisis ton profil pour retrouver tes personnages' : 'Crée ton profil pour commencer') + '</div></div></div>';
+  h += '<div class="grid g3">' + P.map(p => { const n = Object.values(chars).filter(c => c.profile === p.id).length; return '<div class="card home-card" data-act="pickProf" data-id="' + p.id + '"><div class="row between"><h2 style="margin:0">👤 ' + esc(p.n) + '</h2><button class="btn sm ghost" data-act="editProf" data-id="' + p.id + '" title="Modifier le profil">✎</button></div><div class="mute small">' + n + ' personnage' + (n > 1 ? 's' : '') + (prof === p.id ? ' · profil actuel' : '') + '</div></div>'; }).join('') + '<div class="card home-card newchar" data-act="newProf"><span class="cz gold" style="font-size:17px">＋ Nouveau profil</span></div></div>';
+  h += '<p class="mute small" style="text-align:center;margin-top:16px"><span class="sync" id="sync">' + syncLabel() + '</span></p>';
+  return h;
+}
 function renderHome(){
   const camps = custom.campaigns || [];
   if(homeCamp && homeCamp !== '_none' && !camps.some(x => x.id === homeCamp)) homeCamp = '';
-  const byCamp = id => Object.values(chars).filter(c => (c.campaign || '') === id && (id === '' || camps.some(x => x.id === id)) || (id === '' && c.campaign && !camps.some(x => x.id === c.campaign))).sort((a, b) => (b.updated || 0) - (a.updated || 0));
-  let h = '<div class="top"><h1 class="grow">⚔️ Mes campagnes & personnages</h1><span class="sync" id="sync">' + syncLabel() + '</span></div>';
+  const byCamp = id => Object.values(chars).filter(mine).filter(c => (c.campaign || '') === id && (id === '' || camps.some(x => x.id === id)) || (id === '' && c.campaign && !camps.some(x => x.id === c.campaign))).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  let h = '<div class="top"><h1 class="grow">⚔️ Mes campagnes & personnages</h1><span class="sync" id="sync">' + syncLabel() + '</span><button class="btn sm" data-act="switchProf" title="Changer de profil">👤 ' + esc(profName()) + ' · Changer</button></div>';
   h += '<div class="tabs">' + '<button class="tab ' + (!homeCamp ? 'on' : '') + '" data-act="homeCamp" data-id="">Toutes</button>' + camps.map(x => '<button class="tab ' + (homeCamp === x.id ? 'on' : '') + '" data-act="homeCamp" data-id="' + x.id + '">' + esc(x.n) + ' <span style="opacity:.7">(' + byCamp(x.id).length + ')</span></button>').join('') + (byCamp('').length ? '<button class="tab ' + (homeCamp === '_none' ? 'on' : '') + '" data-act="homeCamp" data-id="_none">Sans campagne (' + byCamp('').length + ')</button>' : '') + '<button class="tab newcamp" data-act="newCamp">＋ Nouvelle campagne</button></div>';
-  if(!camps.length && !Object.keys(chars).length) h += '<div class="card" style="text-align:center;padding:26px"><h2>Bienvenue, aventurier !</h2><p>Commence par créer une campagne (ex. « La Mine perdue de Phandelver »), puis ajoute-y tes personnages.</p><div class="row" style="justify-content:center"><button class="btn gold" data-act="newCamp">＋ Créer ma première campagne</button><button class="btn" data-act="create">Créer un personnage sans campagne</button></div></div>';
+  if(!camps.length && !Object.values(chars).some(mine)) h += '<div class="card" style="text-align:center;padding:26px"><h2>Bienvenue, aventurier !</h2><p>Commence par créer une campagne (ex. « La Mine perdue de Phandelver »), puis ajoute-y tes personnages.</p><div class="row" style="justify-content:center"><button class="btn gold" data-act="newCamp">＋ Créer ma première campagne</button><button class="btn" data-act="create">Créer un personnage sans campagne</button></div></div>';
   else {
     const shown = homeCamp === '_none' ? [] : homeCamp ? camps.filter(x => x.id === homeCamp) : camps;
     h += shown.map(x => campSection(x, byCamp(x.id))).join('');
@@ -892,7 +918,7 @@ function renderSheet(){
   let h = '<div class="top"><div class="grow"><h1>' + esc(c.name) + '</h1><div class="mute small">' + esc(charLine(c)) + (campName(c.campaign) ? ' · 🗺️ ' + esc(campName(c.campaign)) : '') + '</div></div><span class="sync" id="sync">' + syncLabel() + '</span></div>';
   h += '<div class="row" style="margin-bottom:10px"><button class="btn" data-act="shortRest">☕ Repos court</button><button class="btn" data-act="longRest">🌙 Repos long</button><button class="btn" data-act="condModal">🩹 États' + (c.conditions.length || exhaustion(c) ? ' (' + (c.conditions.length + (exhaustion(c) ? 1 : 0)) + ')' : '') + '</button><button class="btn" data-act="featsModal">📖 Détail des aptitudes</button><button class="btn ' + (editMode ? 'gold' : '') + '" data-act="editToggle">' + (editMode ? '✓ Terminer les modifications' : '✏️ Modifier la fiche') + '</button></div>' + (editMode ? '<div class="editbanner">✏️ <b>Mode modification</b> — change n’importe quelle valeur directement sur la feuille. Une case laissée <b>vide</b> revient au calcul automatique (la valeur grisée). Touche « Terminer » quand tu as fini.</div>' : '');
   if(c.conc) h += '<div class="conc row between" style="margin-bottom:10px"><span>🔵 Concentration : <span class="ref" data-act="showSpell" data-id="' + c.conc + '">' + esc(spellById(c.conc)?.n || c.conc) + '</span></span><button class="btn sm" data-act="endConc">Terminer</button></div>';
-  if(c.conditions.length || exhaustion(c)) h += '<div class="row" style="margin-bottom:10px">' + c.conditions.map(id => '<span class="chip on ref" data-act="show" data-t="condition" data-id="' + id + '">' + esc(nm('condition', id)) + '</span>').join('') + (exhaustion(c) ? '<span class="chip on">Épuisement ' + exhaustion(c) + ' (−' + exhaustion(c) * 2 + ' aux tests d20)</span>' : '') + '</div>';
+  if(c.conditions.length || exhaustion(c)) h += '<div class="row" style="margin-bottom:10px">' + c.conditions.map(id => '<span class="chip on ref blink" data-act="show" data-t="condition" data-id="' + id + '">' + esc(nm('condition', id)) + '</span>').join('') + (exhaustion(c) ? '<span class="chip on blink">Épuisement ' + exhaustion(c) + ' (−' + exhaustion(c) * 2 + ' aux tests d20)</span>' : '') + '</div>';
   h += fxBanner(c);
   h += '<div class="tabs">' + TABS.map(([k, l]) => '<button class="tab ' + (tab === k ? 'on' : '') + '" data-act="tab" data-v="' + k + '">' + l + '</button>').join('') + '</div>';
   h += tab === 'p2' ? page2(c) : tab === 'edit' ? tEdit(c) : page1(c);
@@ -908,7 +934,7 @@ function page1(c){
      : hf('Historique', esc(bgx?.n || c.customBg || '')) + hf('Classe', esc(k?.n || c.customClass || '')) + hf('Espèce', esc(sp?.n || c.customSpecies || '')) + hf('Sous-classe', esc(sc?.n || c.customSub || ''))) +
     '</div></div>' +
     '<div class="bx lvlbox"><div class="big2">' + (editMode ? '<select class="einp" data-b="level" data-rr data-num>' + Array.from({length: 20}, (_, i) => opt(String(i + 1), String(i + 1), String(c.level))).join('') + '</select>' : c.level) + '</div><div class="bx-l">Niveau</div><input type="number" data-b="xp" value="' + (c.xp || 0) + '" class="xpinp"><div class="bx-l">PX</div></div>' +
-    '<div class="bx acbox' + fxCls(c, ['ac', 'acMin', 'acMage']) + '" ' + (editMode ? '' : 'data-act="tab" data-v="edit"') + ' title="' + esc(fxTip(c, ['ac', 'acMin', 'acMage']) || 'Calcul de la CA dans Réglages') + '"><div class="shield"><div class="big2">' + (editMode ? ein('acOverride', c.acOverride, acAuto(c), 52) : ac(c)) + '</div></div><div class="bx-l">Classe d’armure</div><div class="tiny">' + (hasShield(c) ? 'bouclier équipé' : '&nbsp;') + '</div></div>' +
+    '<div class="bx acbox' + fxCls(c, ['ac', 'acMin', 'acMage']) + '" ' + (editMode ? '' : 'data-act="tab" data-v="edit"') + ' title="' + esc(fxTip(c, ['ac', 'acMin', 'acMage']) || 'Calcul de la CA dans Réglages') + '"><button class="btn sm shbtn' + (hasShield(c) ? ' on' : '') + '" data-act="toggleShield" title="Équiper ou retirer le bouclier">🛡 ' + (hasShield(c) ? 'Retirer' : 'Équiper') + '</button><div class="shield"><div class="big2">' + (editMode ? ein('acOverride', c.acOverride, acAuto(c), 52) : ac(c)) + '</div></div><div class="bx-l">Classe d’armure</div><div class="tiny">' + (hasShield(c) ? 'bouclier équipé (+' + shieldBonus(c) + ')' : 'sans bouclier') + '</div></div>' +
     '<div class="bx hpbox' + fxCls(c, ['hpMax']) + '"><div class="row between"><div><div class="big2" style="text-align:left">' + (editMode ? ein('hp.cur', c.hp.cur, '', 64) + ' / ' + ein('hp.maxOverride', c.hp.maxOverride, Math.max(1, avgHp(c) + (+c.hp.bonus || 0)), 64) : c.hp.cur + '<span class="mute" style="font-size:18px"> / ' + mx + '</span>') + '</div><div class="bx-l" style="text-align:left">Points de vie (actuels / max)</div></div><div style="text-align:center"><input type="number" data-b="hp.temp" data-rr value="' + (c.hp.temp || 0) + '" style="width:62px"><div class="bx-l">Temporaires</div></div></div>' +
     '<div class="hpbar" style="margin:6px 0"><div style="width:' + Math.max(0, Math.min(100, c.hp.cur / mx * 100)) + '%"></div></div>' +
     '<div class="row"><input type="number" id="hpAmt" placeholder="nb" style="width:72px"><button class="btn sm red" data-act="dmg">− Dégâts</button><button class="btn sm green" data-act="heal">+ Soins</button></div></div>' +
@@ -1353,6 +1379,17 @@ const A = {
   open(el){ cur = el.dataset.id; view = 'sheet'; tab = 'main'; window.scrollTo(0, 0); render(); },
   create(el){ draft = newDraft(el?.dataset?.camp || homeCamp); view = 'create'; window.scrollTo(0, 0); render(); },
   homeCamp(el){ homeCamp = el.dataset.id || ''; render(); },
+  pickProf(el){ setProf(el.dataset.id); homeCamp = ''; view = 'home'; window.scrollTo(0, 0); render(); },
+  switchProf(){ view = 'welcome'; window.scrollTo(0, 0); render(); },
+  newProf(){ form([['n', 'Nom du profil (ex. ton prénom)', 'text', '']], v => { const p = {id: 'prof-' + uid(), n: (v.n || '').trim() || 'Joueur', created: Date.now()}; custom.profiles = custom.profiles || []; custom.profiles.push(p); custom.cu = Date.now(); save(null); setProf(p.id); homeCamp = ''; view = 'home'; }, 'Nouveau profil'); },
+  editProf(el, ev){ ev?.stopPropagation(); const p = (custom.profiles || []).find(x => x.id === el.dataset.id); if(!p) return; form([['n', 'Nom du profil', 'text', p.n], ['del', 'Supprimer ce profil (ses personnages sont gardés, sans profil)', 'check', false]], v => { if(v.del){ custom.profiles = custom.profiles.filter(x => x !== p); for(const c of Object.values(chars)) if(c.profile === p.id){ c.profile = ''; save(c.id); } if(prof === p.id) setProf(''); } else p.n = (v.n || '').trim() || p.n; custom.cu = Date.now(); save(null); }, 'Modifier le profil'); },
+  claimChar(el, ev){ ev?.stopPropagation(); const c = chars[el.dataset.id]; if(!c || !prof) return; c.profile = prof; save(c.id); render(); },
+  toggleShield(el, ev){ ev?.stopPropagation(); const c = C(); c.inv = c.inv || []; const sb0 = shieldBonus(c); const sh = shieldItems(c); let msg;
+    if(!sh.length){ c.inv.push({id: uid(), ref: 'shield', n: itemName('shield'), q: 1, equipped: true}); msg = '🛡 Bouclier ajouté à l’inventaire et équipé'; }
+    else if(sb0){ sh.forEach(i => i.equipped = false); msg = '🛡 Bouclier retiré'; }
+    else { sh[0].equipped = true; msg = '🛡 ' + esc(sh[0].n) + ' équipé'; }
+    if(c.acOverride) c.acOverride = +c.acOverride + shieldBonus(c) - sb0;
+    save(c.id); render(); toast(msg + '<div class="small mute">CA ' + ac(c) + '</div>'); },
   newCamp(){ form([['n', 'Nom de la campagne', 'text', ''], ['mj', 'Maître du jeu (facultatif)', 'text', ''], ['desc', 'Description / notes (facultatif)', 'textarea', '']], v => { const x = {id: 'camp-' + uid(), n: (v.n || '').trim() || 'Nouvelle campagne', mj: v.mj, desc: v.desc, created: Date.now()}; custom.campaigns.push(x); custom.cu = Date.now(); homeCamp = x.id; save(null); }, 'Nouvelle campagne'); },
   editCamp(el, ev){ ev?.stopPropagation(); const x = custom.campaigns.find(k => k.id === el.dataset.id); if(!x) return; form([['n', 'Nom de la campagne', 'text', x.n], ['mj', 'Maître du jeu', 'text', x.mj || ''], ['desc', 'Description / notes', 'textarea', x.desc || '']], v => { x.n = (v.n || '').trim() || x.n; x.mj = v.mj; x.desc = v.desc; custom.cu = Date.now(); save(null); }, 'Modifier la campagne'); },
   delCamp(el, ev){ ev?.stopPropagation(); const x = custom.campaigns.find(k => k.id === el.dataset.id); if(!x) return; const n = Object.values(chars).filter(c => c.campaign === x.id).length; openModal('<h2>Supprimer « ' + esc(x.n) + ' » ?</h2><p>' + (n ? 'Ses ' + n + ' personnage(s) ne seront pas supprimés : ils passeront dans « Sans campagne ».' : 'Cette campagne est vide.') + '</p><div class="row" style="justify-content:flex-end"><button class="btn" data-act="close">Annuler</button><button class="btn red" data-act="delCampOk" data-id="' + x.id + '">Supprimer la campagne</button></div>'); },
@@ -1449,7 +1486,7 @@ const A = {
   editCF(el, ev){ ev?.preventDefault(); const c = C(); const f = el.dataset.id ? c.customFeats.find(x => x.id === el.dataset.id) : null;
     form([['n', 'Nom', 'text', f?.n || ''], ['src', 'Origine (ex. Sous-classe, Espèce, Don)', 'text', f?.src || ''], ['t', 'Texte', 'textarea', f?.t || ''], ...(f ? [['del', 'Supprimer cette aptitude', 'check', false]] : [])],
       v => { if(f){ if(v.del) c.customFeats = c.customFeats.filter(x => x !== f); else Object.assign(f, {n: v.n, src: v.src, t: v.t}); } else c.customFeats.push({id: uid(), n: v.n || 'Aptitude', src: v.src, t: v.t}); save(c.id); }, f ? 'Modifier l’aptitude' : 'Nouvelle aptitude'); },
-  equip(el){ const c = C(); const it = c.inv.find(i => i.id === el.dataset.id); it.equipped = !it.equipped; const a = get('armor', it.ref); if(it.equipped && a && a.d.category !== 'shield') for(const o of c.inv) if(o !== it && get('armor', o.ref)?.d.category !== 'shield' && get('armor', o.ref)) o.equipped = false; save(c.id); render(); },
+  equip(el){ const c = C(); const it = c.inv.find(i => i.id === el.dataset.id); const sb0 = shieldBonus(c); if(isShieldItem(it) && !it.equipped) for(const o of shieldItems(c)) o.equipped = false; it.equipped = !it.equipped; if(c.acOverride && isShieldItem(it)) c.acOverride = +c.acOverride + shieldBonus(c) - sb0; const a = get('armor', it.ref); if(it.equipped && a && a.d.category !== 'shield') for(const o of c.inv) if(o !== it && get('armor', o.ref)?.d.category !== 'shield' && get('armor', o.ref)) o.equipped = false; save(c.id); render(); },
   attune(el){ const c = C(); const it = c.inv.find(i => i.id === el.dataset.id); it.att = !it.att; save(c.id); render(); },
   delItem(el){ const c = C(); c.inv = c.inv.filter(i => i.id !== el.dataset.id); save(c.id); render(); },
   addItem(){ itemQ = ''; openModal(itemPickerHtml()); },
