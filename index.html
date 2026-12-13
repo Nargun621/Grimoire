@@ -176,6 +176,9 @@ hr{border:none;border-top:1px solid var(--line);margin:12px 0}
 @media (max-width:520px){.abgrid,.sh-two{grid-template-columns:1fr}.sh-head{grid-template-columns:1fr 1fr}}
 /* ===== Thème fantaisie ===== */
 .camp{margin-bottom:22px}
+.istep{display:flex;align-items:center;gap:12px;padding:10px;margin:8px 0;border:1px solid #d6c6a4;border-radius:12px;background:#fffaf0}
+.inum{width:28px;height:28px;border-radius:50%;background:var(--gold);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.iico{width:44px;display:flex;justify-content:center;font-size:26px;flex:none;color:#2f6aa3}
 .fchip.lin{background:linear-gradient(#f3e3ff,#e2cdf5);border-color:#8a63b8;color:#3b2160;font-weight:600}
 .fxbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px;padding:6px 10px;border-radius:10px;background:rgba(20,40,30,.35);border:1px solid #3c6b50}
 .fxbar-t{font-family:Cinzel,Georgia,serif;color:#9fe0b5;font-weight:700;font-size:13px;margin-right:4px}
@@ -384,7 +387,33 @@ async function initCloud(){
 function cls(c){ return get('class', c.classId); }
 function lvlRow(c){ const k = cls(c); return k ? k.d.levels[Math.min(20, Math.max(1, c.level)) - 1] : null; }
 const OV = v => v !== undefined && v !== null && v !== '';
-let editMode = false; let pendFx = null;
+const APP_URL = 'https://nargun621.github.io/Grimoire/';
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if(view === 'home' || view === 'welcome') render(); });
+window.addEventListener('appinstalled', () => { installEvt = null; toast('📲 Grimoire installé !'); render(); });
+function isStandalone(){ try{ return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }catch(e){ return false; } }
+function platform(){ const u = navigator.userAgent || ''; if(/iPad|iPhone|iPod/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) return 'ios'; if(/Android/.test(u)) return 'android'; if(/Macintosh/.test(u)) return 'mac'; return 'desktop'; }
+function installBtn(){ return isStandalone() ? '' : '<button class="btn sm gold" data-act="install">📲 Installer le Grimoire</button>'; }
+function stepHtml(n, icon, t){ return '<div class="istep"><div class="inum">' + n + '</div><div class="iico">' + icon + '</div><div>' + t + '</div></div>'; }
+const SHARE_ICO = '<svg width="34" height="40" viewBox="0 0 34 40"><rect x="5" y="14" width="24" height="23" rx="4" fill="none" stroke="#2f6aa3" stroke-width="2.5"/><path d="M17 3v21M10 10l7-7 7 7" fill="none" stroke="#2f6aa3" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ADD_ICO = '<svg width="34" height="34" viewBox="0 0 34 34"><rect x="3" y="3" width="28" height="28" rx="7" fill="none" stroke="#2f6aa3" stroke-width="2.5"/><path d="M17 10v14M10 17h14" stroke="#2f6aa3" stroke-width="2.5" stroke-linecap="round"/></svg>';
+function installHtml(){
+  const pf = platform(); const inClaude = !!window.claude;
+  let h = '<h2>📲 Installer le Grimoire</h2>';
+  if(inClaude){
+    h += '<p>Tu utilises la version dans Claude. Pour avoir une icône sur ton écran d’accueil ou ton bureau, ouvre l’appli Grimoire à cette adresse, puis touche à nouveau « 📲 Installer » là-bas :</p><p style="text-align:center"><a class="btn gold" href="' + APP_URL + '" target="_blank" rel="noopener">Ouvrir ' + APP_URL.replace('https://', '') + '</a></p><p class="small mute">Elle marche hors ligne. Tes personnages ne sont pas partagés entre les deux versions : passe-les avec « 📋 Copier la sauvegarde » puis « 📥 Restaurer ».</p>';
+    return h;
+  }
+  if(pf === 'ios') h += '<p>Sur iPad et iPhone, l’installation se fait depuis <b>Safari</b> en trois gestes :</p>' +
+    stepHtml(1, SHARE_ICO, 'Touche le bouton <b>Partager</b> (en haut à droite sur iPad, en bas sur iPhone).') +
+    stepHtml(2, ADD_ICO, 'Fais défiler et touche <b>« Sur l’écran d’accueil »</b>.') +
+    stepHtml(3, '<img src="apple-touch-icon.png" width="40" height="40" style="border-radius:9px" alt="">', 'Touche <b>Ajouter</b> : l’icône Grimoire apparaît sur ton écran d’accueil.') +
+    '<p class="small mute">Si tu es dans Chrome ou une autre appli, ouvre d’abord cette page dans Safari.</p>';
+  else if(pf === 'android') h += stepHtml(1, '⋮', 'Dans Chrome, touche le menu <b>⋮</b> en haut à droite.') + stepHtml(2, ADD_ICO, 'Touche <b>« Installer l’application »</b> ou <b>« Ajouter à l’écran d’accueil »</b>.') + stepHtml(3, '<img src="icon-192.png" width="40" height="40" style="border-radius:9px" alt="">', 'Confirme : l’icône Grimoire apparaît avec tes autres applis.');
+  else if(pf === 'mac') h += stepHtml(1, '🧭', 'Dans <b>Safari</b> : menu <b>Fichier → « Ajouter au Dock »</b>.') + stepHtml(2, '🌐', 'Dans <b>Chrome ou Edge</b> : clique sur l’icône d’installation à droite de la barre d’adresse, ou menu ⋮ → « Installer la page en tant qu’appli ».');
+  else h += stepHtml(1, '🌐', 'Dans <b>Chrome ou Edge</b>, clique sur l’icône d’installation à droite de la barre d’adresse (un écran avec une flèche).') + stepHtml(2, '⋮', 'Sinon : menu ⋮ → « Caster, enregistrer et partager » → <b>« Installer la page en tant qu’appli »</b>.') + stepHtml(3, '📌', 'Le Grimoire s’ouvre dans sa propre fenêtre : clic droit sur son icône dans la barre des tâches → « Épingler ».');
+  return h + '<p class="small mute">Une fois installé, le Grimoire marche aussi sans Internet. Tes personnages restent sur cet appareil.</p>';
+} let pendFx = null;
 function applySpellFx(c, s, lvl){
   const F = SPELLFX[s.id]; if(!F) return;
   const mods = JSON.parse(JSON.stringify(F.mods || {}));
@@ -842,14 +871,14 @@ function renderWelcome(){
   let h = '<div class="welcome"><div class="cz wel-t">⚔️ Grimoire</div><div class="wel-s">Fiches de personnage D&amp;D 2024</div></div>';
   h += '<div class="camp-banner"><div class="grow"><div class="camp-title">Qui joue ?</div><div class="camp-sub">' + (P.length ? 'Choisis ton profil pour retrouver tes personnages' : 'Crée ton profil pour commencer') + '</div></div></div>';
   h += '<div class="grid g3">' + P.map(p => { const n = Object.values(chars).filter(c => c.profile === p.id).length; return '<div class="card home-card" data-act="pickProf" data-id="' + p.id + '"><div class="row between"><h2 style="margin:0">👤 ' + esc(p.n) + '</h2><button class="btn sm ghost" data-act="editProf" data-id="' + p.id + '" title="Modifier le profil">✎</button></div><div class="mute small">' + n + ' personnage' + (n > 1 ? 's' : '') + (prof === p.id ? ' · profil actuel' : '') + '</div></div>'; }).join('') + '<div class="card home-card newchar" data-act="newProf"><span class="cz gold" style="font-size:17px">＋ Nouveau profil</span></div></div>';
-  h += '<p class="mute small" style="text-align:center;margin-top:16px"><span class="sync" id="sync">' + syncLabel() + '</span></p>';
+  h += '<p style="text-align:center;margin-top:16px">' + installBtn() + '</p><p class="mute small" style="text-align:center;margin-top:8px"><span class="sync" id="sync">' + syncLabel() + '</span></p>';
   return h;
 }
 function renderHome(){
   const camps = custom.campaigns || [];
   if(homeCamp && homeCamp !== '_none' && !camps.some(x => x.id === homeCamp)) homeCamp = '';
   const byCamp = id => Object.values(chars).filter(mine).filter(c => (c.campaign || '') === id && (id === '' || camps.some(x => x.id === id)) || (id === '' && c.campaign && !camps.some(x => x.id === c.campaign))).sort((a, b) => (b.updated || 0) - (a.updated || 0));
-  let h = '<div class="top"><h1 class="grow">⚔️ Mes campagnes & personnages</h1><span class="sync" id="sync">' + syncLabel() + '</span><button class="btn sm" data-act="switchProf" title="Changer de profil">👤 ' + esc(profName()) + ' · Changer</button></div>';
+  let h = '<div class="top"><h1 class="grow">⚔️ Mes campagnes & personnages</h1>' + installBtn() + '<span class="sync" id="sync">' + syncLabel() + '</span><button class="btn sm" data-act="switchProf" title="Changer de profil">👤 ' + esc(profName()) + ' · Changer</button></div>';
   h += '<div class="tabs">' + '<button class="tab ' + (!homeCamp ? 'on' : '') + '" data-act="homeCamp" data-id="">Toutes</button>' + camps.map(x => '<button class="tab ' + (homeCamp === x.id ? 'on' : '') + '" data-act="homeCamp" data-id="' + x.id + '">' + esc(x.n) + ' <span style="opacity:.7">(' + byCamp(x.id).length + ')</span></button>').join('') + (byCamp('').length ? '<button class="tab ' + (homeCamp === '_none' ? 'on' : '') + '" data-act="homeCamp" data-id="_none">Sans campagne (' + byCamp('').length + ')</button>' : '') + '<button class="tab newcamp" data-act="newCamp">＋ Nouvelle campagne</button></div>';
   if(!camps.length && !Object.values(chars).some(mine)) h += '<div class="card" style="text-align:center;padding:26px"><h2>Bienvenue, aventurier !</h2><p>Commence par créer une campagne (ex. « La Mine perdue de Phandelver »), puis ajoute-y tes personnages.</p><div class="row" style="justify-content:center"><button class="btn gold" data-act="newCamp">＋ Créer ma première campagne</button><button class="btn" data-act="create">Créer un personnage sans campagne</button></div></div>';
   else {
@@ -1500,6 +1529,7 @@ const A = {
   },
   formOk(){ const v = readForm(); const cb = formCb; closeModal(); if(cb) cb(v); render(); },
   showLin(){ const c = C(); const L = LINEAGES[c.speciesId], o = lin(c); if(!o) return; const sp = linSpells(c); openModal('<h2>' + esc(L.label) + ' : ' + esc(o.n) + '</h2><div class="txt"><p>' + esc(o.note) + '</p>' + (sp.length ? '<p><b>Sorts toujours préparés à ton niveau :</b> ' + sp.map(id => '<span class="ref" data-act="showSpell" data-id="' + id + '">' + esc(spellById(id)?.n || id) + '</span>').join(', ') + (L.spellAb ? ' <span class="mute">(caractéristique : ' + esc(nm('ability', c.lineageAb || 'charisma')) + ')</span>' : '') + '</p>' : '') + '</div>'); },
+  async install(){ if(installEvt && !window.claude){ try{ installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; if(r?.outcome === 'accepted') toast('📲 Installation lancée'); render(); return; }catch(e){} } openModal(installHtml()); },
   editToggle(){ editMode = !editMode; render(); toast(editMode ? '✏️ Mode modification activé' : '✓ Modifications enregistrées'); },
   toggleHide(el){ const c = C(); c.hideF = c.hideF || []; const i = c.hideF.indexOf(el.dataset.id); if(i >= 0) c.hideF.splice(i, 1); else c.hideF.push(el.dataset.id); save(c.id); render(); },
   condModal(){ openModal(condHtml); },
